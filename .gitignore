@@ -1,0 +1,28 @@
+# Local raw exports and archives: preserve with checksums, never commit bytes.
+/*.text
+*.zip
+sources/**/original/
+
+# Derived and potentially disclosure-sensitive data.
+data/interim/
+data/processed/
+outputs/
+
+# Local environments and caches.
+.venv/
+.env
+.python-version
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.marimo/
+
+# Local isolated worktrees.
+.worktrees/
+
+# macOS and editor metadata.
+.DS_Store
+.idea/
+.vscode/
