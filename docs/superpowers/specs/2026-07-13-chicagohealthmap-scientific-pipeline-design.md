@@ -83,7 +83,9 @@ ChicagoHealthMap-Data V1/
 │   │   ├── data_dictionary.md
 │   │   └── decision_log.md
 │   ├── methods/
-│   │   └── chicagohealthmap_methods.md
+│   │   ├── chicagohealthmap_methods.md
+│   │   ├── research_tools.md
+│   │   └── visual_style.md
 │   └── superpowers/
 │       ├── specs/
 │       └── plans/
@@ -113,7 +115,10 @@ ChicagoHealthMap-Data V1/
 │   ├── external.py
 │   ├── selection.py
 │   ├── models.py
-│   └── figures.py
+│   ├── tables.py
+│   ├── figures.py
+│   ├── style.py
+│   └── manuscript.py
 ├── notebooks/
 │   ├── 01_data_review.py
 │   ├── 02_case_study_selection.py
@@ -124,7 +129,8 @@ ChicagoHealthMap-Data V1/
 │   ├── quality/
 │   ├── tables/
 │   ├── figures/
-│   └── models/
+│   ├── models/
+│   └── manuscript/
 └── tests/
 ```
 
@@ -176,6 +182,17 @@ The pipeline will support dated acquisition and harmonization of:
 - other City of Chicago service-location data when source definitions and dates are adequate.
 
 External variables will be joined only after confirming geography vintages. Crosswalks, boundary mismatches, and area-weighted transformations will be documented. Community-area analyses will not be created by naively assigning a tract to an area when a tract crosses a boundary.
+
+### Research retrieval stack
+
+The methods and novelty review will deliberately triangulate four complementary retrieval systems:
+
+- **PubMed MCP** for reproducible NCBI searches, PubMed identifiers, metadata, and related-article discovery;
+- **Paperclip** for full-text biomedical reading and claim-level citation verification;
+- **Tavily MCP** for current web discovery, extraction, crawling, and site mapping beyond the biomedical literature; and
+- **Ref Context MCP** for token-efficient retrieval of current technical and API documentation.
+
+Search dates, exact queries, source restrictions, result identifiers, screening decisions, and cited records will be preserved in `docs/methods/research_tools.md` or machine-readable companion files. PubMed and Paperclip remain authoritative for biomedical claims. Tavily complements rather than replaces database searching, and Ref is used for software and API documentation rather than epidemiologic evidence.
 
 ## 8. Case-Study Selection Framework
 
@@ -239,7 +256,52 @@ Each notebook will be a valid marimo Python script with PEP 723 dependency metad
 
 Widgets will control display choices such as year, condition, geography, and reliability threshold. Script mode will use prespecified defaults and execute without waiting for interaction. Heavy logic will remain in `src/chicagohealthmap/` so it can be unit-tested independently.
 
-## 11. Testing and Verification
+### Official marimo skill routing
+
+The implementation will use the official `marimo-team/skills` installation under `~/.agents/skills` without copying those skills into the repository.
+
+- `marimo-notebook` governs notebook structure, PEP 723 metadata, reactive cells, script mode, and `marimo check`.
+- `marimo-batch` governs typed CLI parameters and reproducible noninteractive runs after the user approves the configurable parameters.
+- `implement-paper` informs the focused scientific narrative and interactive explanation once the analysis is frozen.
+- `anywidget-generator` is used only if standard marimo controls cannot express a scientifically useful map or linked-selection interaction.
+- `auto-paper-demo` and `implement-paper-auto` are reserved for a separate dissemination demo, not the confirmatory analysis notebook.
+- `add-molab-badge` is used only after a public GitHub remote exists and disclosure-safe notebook sessions have been exported.
+- `wasm-compatibility` is run only for notebooks intended for browser-only Molab/WASM execution; full local analysis notebooks may legitimately remain non-WASM because they read local protected data and use geospatial libraries.
+- `jupyter-to-marimo` and `streamlit-to-marimo` activate only if a legacy `.ipynb` or Streamlit application is introduced. They are not used to manufacture an unnecessary conversion step.
+
+## 11. JAMA Health Forum Visual Output Contract
+
+Great Tables will be the canonical rendering layer for analytical tables in marimo, HTML review artifacts, and PDF previews. The underlying table data and formatting metadata will remain structured so the same values can be exported as editable Word tables and Excel supplemental tables. Main-manuscript tables will never be submitted as PNG or other image files.
+
+### Table requirements
+
+- Titles will be descriptive phrases of 10 to 15 words whenever feasible.
+- Primary comparisons will read horizontally across columns, with at least 2 columns.
+- Counts and percentages will appear together as `No. (%)`; percentages will include numerators and denominators when required for interpretation.
+- Estimates will include prespecified uncertainty, such as SD, IQR, or 95% CI.
+- Missing, unavailable, inapplicable, and suppressed values will use explicit labels rather than blank cells or numeric zeros.
+- Table footnotes will use superscript letters and will define abbreviations, suppression, nonadditivity, denominators, and reasons totals may differ.
+- Notebook previews will use a restrained white-background style, Arial-compatible sans serif typography, 10- to 12-point-equivalent body text, single spacing, and minimal rules.
+- Editable DOCX tables will be appended to the manuscript file; eTables may additionally be written to a single structured Excel workbook with a table-of-contents sheet.
+
+### Figure requirements
+
+- Figures will be limited to results necessary to support the paper and will not duplicate tables.
+- Titles and legends will be stored separately from the plot and will use brief 10- to 15-word descriptive titles when feasible.
+- Every axis will be labeled; continuous axes will include units.
+- Point estimates will use markers with uncertainty intervals rather than bars. Ratio estimates will display untransformed values on logarithmic axes.
+- Bars will be limited to frequencies or rates and will start at zero. Pie charts, 3-dimensional graphs, and stacked bars will not be used.
+- Symbols, line types, colors, reliability categories, suppression, and missingness will be defined in the legend.
+- Color choices will be color-vision-deficiency aware and distinguishable in grayscale. Maps will use perceptually ordered scales and visually distinct missing/suppressed categories.
+- Composite figures will contain no more than 4 panels unless scientifically justified.
+- Publication candidates will be exported as editable vector PDF files, with high-resolution PNG previews for review. The pipeline will preserve the code and source data needed for journal graphics staff to recreate the figures.
+- The visual system is a submission-ready approximation of JAMA Network conventions, not a claim to reproduce the journal's internal proprietary color palette. Accepted figures are recreated by JAMA Network graphics staff.
+
+The exact style tokens, Great Tables helper functions, figure theme, export dimensions, and examples will be documented in `docs/methods/visual_style.md` and implemented centrally in `src/chicagohealthmap/style.py`, `tables.py`, and `figures.py`.
+
+This contract is grounded in the [JAMA Health Forum Instructions for Authors](https://jamanetwork.com/journals/jama-health-forum/pages/instructions-for-authors), the [JAMA Network Technical Requirements for Figures](https://jamanetwork.com/DocumentLibrary/InstructionsForAuthors/TechnicalRequirementsforFigures.pdf), and the official [Great Tables documentation](https://posit-dev.github.io/great-tables/), all accessed July 13, 2026.
+
+## 12. Testing and Verification
 
 Development will follow test-driven implementation. Tests will cover:
 
@@ -252,8 +314,11 @@ Development will follow test-driven implementation. Tests will cover:
 - immutable snapshot checksums;
 - external-source manifest validation;
 - deterministic case-study scores;
-- model-input construction without outcome leakage; and
-- expected notebook output artifacts.
+- model-input construction without outcome leakage;
+- expected notebook output artifacts;
+- Great Tables output with explicit missing/suppression labels, denominators, uncertainty, and footnotes;
+- editable DOCX/XLSX table exports that preserve values from the canonical table data; and
+- figure-style checks for axis labels, units, uncertainty, panel counts, prohibited chart types, and vector export.
 
 Completion requires all of the following fresh checks:
 
@@ -269,7 +334,7 @@ uv run notebooks/05_manuscript_outputs.py
 
 The pipeline will also be rerun after deleting `data/interim/`, `data/processed/`, and generated outputs to demonstrate that all derived artifacts can be rebuilt from preserved sources.
 
-## 12. Error Handling and Scientific Stop Rules
+## 13. Error Handling and Scientific Stop Rules
 
 The pipeline will stop rather than silently continue when:
 
@@ -279,11 +344,13 @@ The pipeline will stop rather than silently continue when:
 - geography vintages cannot be reconciled reproducibly;
 - an external source lacks a usable date or definition;
 - a model includes suppressed cells as known zeros; or
-- notebook and frozen-model specifications disagree.
+- notebook and frozen-model specifications disagree;
+- a manuscript table is reduced to an image-only artifact; or
+- a primary figure omits uncertainty, units, or a definition for suppression/reliability encoding.
 
 Scientific outputs will be withheld when effective coverage is inadequate under the prespecified reliability rule. The notebook will display the reason for withholding instead of returning a blank map or a misleading zero.
 
-## 13. Deliverables and Success Criteria
+## 14. Deliverables and Success Criteria
 
 The implementation is successful when it produces:
 
@@ -294,7 +361,8 @@ The implementation is successful when it produces:
 5. a transparent six-candidate selection notebook supporting the three chosen targets;
 6. a reviewed and versioned statistical analysis plan;
 7. marimo notebooks for the cardiometabolic and COPD case studies;
-8. publication-quality, source-traceable tables and figures within JAMA Health Forum limits; and
-9. a clean scripted rebuild with passing tests and marimo validation.
+8. Great Tables review artifacts plus editable JAMA-compatible Word/Excel tables;
+9. publication-quality, source-traceable vector figures within JAMA Health Forum limits; and
+10. a clean scripted rebuild with passing tests and marimo validation.
 
 The first implementation cycle will build the preservation, ingestion, quality, and selection layers. Confirmatory case-study modeling will begin only after the resulting data review and statistical analysis plan are reviewed.
