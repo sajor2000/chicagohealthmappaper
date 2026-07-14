@@ -131,13 +131,23 @@ Demographic poststratification, coverage weighting, or multilevel regression and
 
 ## 7. Time alignment
 
-The primary EHR exposure is the denominator-weighted pooled 2022–2024 diagnosed proportion:
+The primary EHR exposure is the **denominator-weighted 2022–2024 annual EHR-diagnosed proportion among observed CAPriCORN adults**:
 
 `100 × sum(eligible annual numerators) / sum(corresponding annual denominators)`.
 
 It is not the unweighted mean of annual percentages. Annual 2022, 2023, and 2024 estimates are descriptive and support temporal robustness.
 
+The pooled measure aggregates annual observed-adult records. An adult observed in more than one year may contribute to more than one annual numerator and denominator; therefore, this measure is not a unique-person 3-year prevalence. Gate S4 must document within-year person deduplication, cross-system deduplication, and whether a chronic diagnosis persists into later annual numerators.
+
+Primary-period capture is:
+
+`sum(eligible annual EHR adult denominators) / sum(matched annual ACS adult-population denominators)`.
+
+Before outcome access, Gate S4 freezes an EHR-year-to-ACS mapping table containing EHR year, ACS release, ACS 60-month period, adult universe, geography vintage, and rationale. No interpolation, nearest-year substitution, or future-release substitution occurs unless that exact rule is frozen in the table. Capture remains a diagnostic and proposed adjustment variable, not a sampling probability.
+
 The primary life-expectancy outcome is the arithmetic mean of annual community-area life expectancy at birth for 2022, 2023, and 2024, conditional on the outcome audit confirming comparable annual definitions and units. If any year uses a materially different method or is unavailable for a community area, the prespecified fallback is the most recent common annual period with at least 70 eligible community areas; use of the fallback requires a pre-model deviation entry.
+
+The primary unweighted area model treats audited community-area life-expectancy estimates as observed outcomes. The outcome audit records whether comparable standard errors or confidence intervals are available. When compatible uncertainty is available, report its distribution and run a precision-weighted sensitivity, explicitly stating that weighting changes the estimand. When uncertainty is unavailable or incompatible, record that fact and the resulting measurement-precision limitation. Precision weighting never replaces the unweighted principal model.
 
 2019 is the pre-pandemic baseline. Years 2020–2021 are disruption years and are not pooled into the primary exposure. They are described separately and used in disruption sensitivity analyses.
 
@@ -198,20 +208,22 @@ Maps use the same frozen classification for comparable panels. Suppressed, missi
 
 ## 12. Outcome-blinded case-study selection
 
-Selection uses a 100-point scorecard completed before life-expectancy or mortality data are accessible to scorers.
+Selection uses a 100-point scorecard completed independently by two blinded scorers before life-expectancy or mortality data are accessible. Original scores, evidence references, disagreements, and reconciled scores are retained. Reconciliation applies the fixed anchors below and occurs before outcome unblinding.
 
-| Domain | Points | Required evidence |
+| Domain | Points | Fixed scoring rule |
 |---|---:|---|
-| Construct and phenotype validity | 20 | Definition, adult universe, code provenance, clinical coherence |
-| Community-area completeness and reliability | 20 | Eligible coverage, suppression, denominator stability |
-| Tract-level comparison feasibility | 15 | Comparable external measure, vintage compatibility, usable coverage |
-| Temporal stability and disruption interpretability | 10 | 2019 and 2022–2024 availability; 2020–2021 behavior |
-| Representativeness diagnostics | 10 | Capture and demographic comparison feasibility |
-| Public-health relevance | 10 | Burden and policy relevance established independently of outcomes |
-| FQHC/CBO question-formulation value | 10 | Plausible planning questions without intervention claims |
-| Reproducibility and portability | 5 | Stable definitions and adaptability to other networks |
+| Community-area usability | 15 | 15 for at least 98%; 12 for 95%-97.9%; 8 for 90%-94.9%; hard fail below 90% |
+| Tract usability/precision | 15 | 15 for at least 90%; 12 for 80%-89.9%; 8 for 70%-79.9%; 4 for 60%-69.9%; hard fail below 60% unless community-area-only is predeclared |
+| Predictor temporal stability | 10 | 10 when median area rank correlation across 2022-2024 is at least 0.80 with no system discontinuity; 7 for 0.60-0.79; 3 below 0.60; 0 with unexplained discontinuity |
+| Phenotype interpretability | 15 | 15 for a validated stable definition and exclusions; 10 for a stable diagnosis-only definition with documented sensitivity; 5 for material coding ambiguity; hard fail if unresolved |
+| Comparator definition/period availability | 15 | 15 for an aligned crude adult comparator at tract and community-area levels; 10 for one level; 5 for a materially different but interpretable comparator; 0 for none |
+| Evidence and novelty gap | 15 | 15 for direct rationale plus a search-bounded gap; 10 for supportive rationale/gap; 5 for crowded literature with limited distinct contribution; 0 for no rationale |
+| Translation questionability | 10 | 10 for concrete FQHC/CBO questions supported by measure semantics; 5 for general public-health relevance; 0 when only speculative action claims are available |
+| Distinct portfolio contribution | 5 | 5 for a different phenotype, ascertainment, or reliability lesson; 2 for partial overlap; 0 for duplication |
 
-Hard gates: interpretable numerator and denominator; direct community-area data; at least 70 eligible community areas; external comparator for the intended comparison; and no unresolved suppression convention that changes the primary exposure. Ties are resolved by completeness, then phenotype validity, then prespecified candidate order. No outcome statistic, map, correlation, regression, or mortality measure may enter scoring.
+Hard gates remain: resolved numerator, denominator, phenotype, and suppression; at least 90% of 231 community-area-years usable and no year below 85%; tract displayability at 60% or higher unless community-area-only is predeclared; an independent comparator or aligned supportive mortality construct; a defensible literature rationale; distinct contribution; and disclosure feasibility. Hypertension and diabetes must each pass and score at least 70. The joint bundle additionally requires at least 85% usable joint community-area-years and predictor-only VIF below 5. Promote the bundle if it passes, then select the highest-scoring nonduplicative second candidate scoring at least 70; COPD remains the expected respiratory candidate.
+
+Exact tie-breakers are, in order: phenotype score, community-area usability, comparator-definition alignment, portfolio distinctiveness, then investigator adjudication with a written rationale. No outcome statistic, map, correlation, regression, mortality measure, or outcome-linked residual may enter scoring or adjudication.
 
 ## 13. Primary statistical models
 
@@ -241,9 +253,9 @@ Construct row-standardized queen-contiguity weights from the official community-
 
 For each primary OLS model, calculate residual Global Moran’s I with 9999 conditional random permutations. Record the observed statistic, expected value, permutation P value, seed, number of permutations, and weights checksum.
 
-Escalate to the prespecified spatial-error model when both `|Moran's I| ≥ 0.10` and permutation `P < .05`. A spatial-lag outcome model is not primary because it changes the estimand and can encode outcome spillover without a defensible causal mechanism.
+When both `|Moran's I| ≥ 0.10` and permutation `P < .05`, fit the prespecified spatial-error model as a mandatory sensitivity. A spatial-lag outcome model is not primary because it changes the estimand and can encode outcome spillover without a defensible causal mechanism.
 
-The spatial-error model uses the same outcome, exposures, and covariates. If the spatial-error primary contrast changes sign or differs in absolute magnitude by more than 20% from OLS, the spatial-error estimate becomes the principal reported estimate and OLS is labeled the baseline. Otherwise OLS remains principal and the spatial-error result is supportive. The model choice follows this rule even if one model is statistically significant and the other is not.
+OLS remains the principal estimator. The spatial-error model uses the same outcome, exposures, and covariates and never replaces OLS because of observed coefficient sign, magnitude, statistical significance, or visual appeal. If its primary contrast changes sign or differs in absolute magnitude by more than 20% from OLS, label the conclusion `model-sensitive`, display both estimates with equal prominence, and prohibit a definitive single-model interpretation.
 
 Software implementation must use documented PySAL components or an equivalently validated implementation. The exact package versions, weight transformation, optimizer, convergence criterion, and log-likelihood diagnostics are frozen at S6.
 
@@ -307,7 +319,7 @@ The following are prespecified:
 
 1. spatial-error model under the escalation rule;
 2. rook and connected distance-band spatial weights;
-3. population-weighted OLS, explicitly changing the target to a population-weighted area association;
+3. population-weighted OLS using aligned ACS adult population weights, normalized only for numerical convenience and explicitly changing the target to a population-weighted area association;
 4. annual 2022, 2023, and 2024 exposures and outcomes;
 5. 2019 baseline alignment;
 6. exclude disruption-flagged areas;
@@ -317,6 +329,8 @@ The following are prespecified:
 10. exclusion of crosswalked tract estimates in tract comparisons;
 11. complete-case versus permitted multiple-imputation covariate model;
 12. external comparator classification using tertiles instead of quartiles.
+
+When compatible life-expectancy standard errors or confidence intervals are available, add the prespecified precision-weighted sensitivity described in Section 7; it never replaces the unweighted principal model.
 
 For each primary estimand, report direction stability, absolute percentage change from the principal estimate, confidence-interval overlap, eligible `n`, and whether any prespecified fragility threshold was crossed.
 
