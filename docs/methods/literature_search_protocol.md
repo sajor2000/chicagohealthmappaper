@@ -28,8 +28,14 @@ strings are frozen verbatim. A change must append a new numbered version with
 its complete query string, freeze date, status, and amendment reason; no prior
 version may be edited, replaced, or deleted. Any MeSH lookup or database syntax
 translation will be recorded separately and will not silently replace the
-original query. The amendment history must state who approved the change and
-whether it occurred before or after screening began.
+original query. Every appended version must identify the approval record in
+`approved_by` and record `screening_phase` as either `before_screening` or
+`after_screening_started`. The initial prespecified freeze uses
+`approval_status: initial_prespecified_freeze` and a null `approved_by`, because
+no later amendment approval occurred; it records `screening_phase:
+before_screening`. Thus the amendment history states who approved each actual
+change and whether it occurred before or after screening began without
+inventing an approver for the initial freeze.
 
 An update search will be run immediately before scientific gate S6 and again
 within 30 days of submission. Each update uses the then-active version, records

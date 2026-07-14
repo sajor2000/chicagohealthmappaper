@@ -11,6 +11,9 @@ amendment_policy:
     - status
     - frozen_on
     - amendment_reason
+  appended_version_required_fields:
+    - approved_by
+    - screening_phase
 queries:
   - id: ehr_public_health
     purpose: Resource and informatics precedents
@@ -26,6 +29,9 @@ queries:
         status: frozen
         frozen_on: "2026-07-14"
         amendment_reason: Initial prespecified query
+        approval_status: initial_prespecified_freeze
+        approved_by: null
+        screening_phase: before_screening
   - id: small_area_chronic_disease
     purpose: Small-area disease mapping precedents
     rationale: Identify small-area chronic-disease mapping using clinical data systems.
@@ -41,6 +47,9 @@ queries:
         status: frozen
         frozen_on: "2026-07-14"
         amendment_reason: Initial prespecified query
+        approval_status: initial_prespecified_freeze
+        approved_by: null
+        screening_phase: before_screening
   - id: urban_life_expectancy
     purpose: Life-expectancy inequity evidence
     rationale: Identify evidence on inequities in urban and Chicago-area life expectancy.
@@ -56,6 +65,9 @@ queries:
         status: frozen
         frozen_on: "2026-07-14"
         amendment_reason: Initial prespecified query
+        approval_status: initial_prespecified_freeze
+        approved_by: null
+        screening_phase: before_screening
   - id: clinical_network_surveillance
     purpose: Multisystem network precedents
     rationale: Identify surveillance conducted through multisystem clinical-data networks.
@@ -70,6 +82,9 @@ queries:
         status: frozen
         frozen_on: "2026-07-14"
         amendment_reason: Initial prespecified query
+        approval_status: initial_prespecified_freeze
+        approved_by: null
+        screening_phase: before_screening
   - id: local_resource_planning
     purpose: Translation and planning precedents
     rationale: Identify neighborhood data used by FQHCs or community organizations for local planning.
@@ -84,6 +99,9 @@ queries:
         status: frozen
         frozen_on: "2026-07-14"
         amendment_reason: Initial prespecified query
+        approval_status: initial_prespecified_freeze
+        approved_by: null
+        screening_phase: before_screening
   - id: candidate_conditions
     purpose: Candidate-condition rationale
     rationale: Identify small-area mortality or life-expectancy evidence for the six candidate conditions.
@@ -99,3 +117,6 @@ queries:
         status: frozen
         frozen_on: "2026-07-14"
         amendment_reason: Initial prespecified query
+        approval_status: initial_prespecified_freeze
+        approved_by: null
+        screening_phase: before_screening

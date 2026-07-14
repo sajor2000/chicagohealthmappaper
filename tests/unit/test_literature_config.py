@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import yaml  # type: ignore[import-untyped]
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -15,6 +16,32 @@ EXPECTED_QUERIES = {
     "local_resource_planning": '(federally qualified health center*[Title/Abstract] OR FQHC[Title/Abstract] OR community-based organization*[Title/Abstract]) AND (geospatial[Title/Abstract] OR neighborhood data[Title/Abstract] OR resource allocation[Title/Abstract] OR service planning[Title/Abstract])',
     "candidate_conditions": '(hypertension[Title/Abstract] OR diabetes[Title/Abstract] OR chronic obstructive pulmonary disease[Title/Abstract] OR heart failure[Title/Abstract] OR stroke[Title/Abstract] OR substance use disorder*[Title/Abstract]) AND (life expectancy[Title/Abstract] OR premature mortality[Title/Abstract]) AND (neighborhood*[Title/Abstract] OR census tract*[Title/Abstract] OR small area[Title/Abstract])',
 }
+
+INITIAL_VERSION_FIELDS = {
+    "version": 1,
+    "status": "frozen",
+    "frozen_on": "2026-07-14",
+    "amendment_reason": "Initial prespecified query",
+    "approval_status": "initial_prespecified_freeze",
+    "approved_by": None,
+    "screening_phase": "before_screening",
+}
+
+
+def _validate_version_history(query: dict[str, object]) -> None:
+    versions = query["versions"]
+    assert isinstance(versions, list)
+    assert versions
+    numbers = [version["version"] for version in versions]
+    assert numbers == list(range(1, len(versions) + 1))
+    assert query["active_version"] in numbers
+
+    for version in versions[1:]:
+        assert version.get("approved_by")
+        assert version.get("screening_phase") in {
+            "before_screening",
+            "after_screening_started",
+        }
 
 
 def _load_config() -> dict[str, object]:
@@ -32,17 +59,13 @@ def test_initial_pubmed_queries_are_exact_and_versioned() -> None:
         assert query["purpose"]
         assert query["rationale"]
         assert query["planned_evidence_use"]
+        assert query["concepts"]
         assert all(concept.strip() for concept in query["concepts"])
-        assert query["active_version"] == 1
-        assert query["versions"] == [
-            {
-                "version": 1,
-                "query": EXPECTED_QUERIES[query["id"]],
-                "status": "frozen",
-                "frozen_on": "2026-07-14",
-                "amendment_reason": "Initial prespecified query",
-            }
-        ]
+        _validate_version_history(query)
+        initial_version = query["versions"][0]
+        assert initial_version["query"] == EXPECTED_QUERIES[query["id"]]
+        for field, expected in INITIAL_VERSION_FIELDS.items():
+            assert initial_version[field] == expected
 
 
 def test_query_amendment_policy_is_append_only() -> None:
@@ -57,6 +80,67 @@ def test_query_amendment_policy_is_append_only() -> None:
         "frozen_on",
         "amendment_reason",
     ]
+    assert policy["appended_version_required_fields"] == [
+        "approved_by",
+        "screening_phase",
+    ]
+
+
+def test_version_history_accepts_a_valid_append_and_active_version() -> None:
+    query = {
+        "active_version": 2,
+        "versions": [
+            {"version": 1},
+            {
+                "version": 2,
+                "approved_by": "Investigator approval record S6-001",
+                "screening_phase": "after_screening_started",
+            },
+        ],
+    }
+    _validate_version_history(query)
+
+
+def test_version_history_rejects_invalid_appends_and_active_version() -> None:
+    invalid_queries = (
+        {
+            "active_version": 2,
+            "versions": [{"version": 1}],
+        },
+        {
+            "active_version": 3,
+            "versions": [
+                {"version": 1},
+                {
+                    "version": 3,
+                    "approved_by": "Approval S6-001",
+                    "screening_phase": "before_screening",
+                },
+            ],
+        },
+        {
+            "active_version": 2,
+            "versions": [
+                {"version": 1},
+                {"version": 2, "screening_phase": "before_screening"},
+            ],
+        },
+        {
+            "active_version": 2,
+            "versions": [
+                {"version": 1},
+                {
+                    "version": 2,
+                    "approved_by": "Approval S6-001",
+                    "screening_phase": "unknown",
+                },
+            ],
+        },
+    )
+
+    for query in invalid_queries:
+        with pytest.raises(AssertionError):
+            _validate_version_history(query)
 
 
 def test_screening_protocol_prespecifies_required_rules() -> None:
