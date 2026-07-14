@@ -12,6 +12,7 @@ sources/**/snapshots/
 data/interim/
 data/processed/
 outputs/
+outputs/manuscript/control/
 
 # Local environments and caches.
 .venv/

@@ -68,6 +68,9 @@ from chicagohealthmap.manuscript.gates import (
     evaluate_manuscript_gates,
     verify_active_manuscript_ledgers,
 )
+from chicagohealthmap.manuscript.handoffs import HandoffError, build_agent_handoff
+from chicagohealthmap.manuscript.ledgers import LedgerError, initialize_ledgers
+from chicagohealthmap.manuscript.packets import build_control_packets
 
 app = typer.Typer(no_args_is_help=True)
 sources_app = typer.Typer(no_args_is_help=True)
@@ -90,6 +93,28 @@ def main() -> None:
 @app.command()
 def version() -> None:
     typer.echo(f"chicagohealthmap {__version__}")
+
+
+@manuscript_app.command("init")
+def manuscript_init_command() -> None:
+    """Initialize empty, version-bound manuscript control ledgers."""
+    paths = ProjectPaths.discover()
+    try:
+        contracts = load_manuscript_contracts(paths.root)
+        created = initialize_ledgers(
+            paths.root / "outputs" / "manuscript" / "control",
+            contracts,
+        )
+    except (
+        LedgerError,
+        OSError,
+        ValidationError,
+        yaml.YAMLError,
+        ValueError,
+    ) as error:
+        typer.echo(f"Manuscript initialization failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Initialized manuscript control artifacts: {len(created)}")
 
 
 @manuscript_app.command("gates")
@@ -126,6 +151,48 @@ def manuscript_gates_command(
             "Manuscript gates failed: required authority remains blocked", err=True
         )
         raise typer.Exit(code=1)
+
+
+@manuscript_app.command("packets")
+def manuscript_packets_command(
+    build: bool = typer.Option(False, "--build"),
+) -> None:
+    """Build deterministic pre-result outline and case packets."""
+    if not build:
+        raise typer.BadParameter(
+            "packet generation requires --build", param_hint="--build"
+        )
+    try:
+        created = build_control_packets(ProjectPaths.discover())
+    except (
+        OSError,
+        ValidationError,
+        yaml.YAMLError,
+        ValueError,
+    ) as error:
+        typer.echo(f"Manuscript packet build failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Built manuscript control packets: {len(created)}")
+
+
+@manuscript_app.command("handoff")
+def manuscript_handoff_command(
+    role: str = typer.Option(..., "--role"),
+) -> None:
+    """Build one role-scoped, disclosure-safe agent handoff."""
+    paths = ProjectPaths.discover()
+    try:
+        path = build_agent_handoff(paths, role)
+    except (
+        HandoffError,
+        OSError,
+        ValidationError,
+        yaml.YAMLError,
+        ValueError,
+    ) as error:
+        typer.echo(f"Manuscript handoff failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(path.relative_to(paths.root).as_posix())
 
 
 @manuscript_app.command("audit")

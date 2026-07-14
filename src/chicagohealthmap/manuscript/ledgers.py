@@ -1,6 +1,8 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from hashlib import sha256
+import json
 from pathlib import Path
 import re
 from typing import Literal, Self, TypeVar
@@ -156,6 +158,12 @@ _CLAIM_HEADERS = tuple(ClaimRecord.model_fields)
 _NUMBER_HEADERS = tuple(NumberRecord.model_fields)
 _AI_USE_HEADERS = tuple(AiUseRecord.model_fields)
 _ISSUE_HEADERS = tuple(IssueRecord.model_fields)
+LEDGER_MODELS: dict[str, type[LedgerModel]] = {
+    "claim_ledger.csv": ClaimRecord,
+    "number_ledger.csv": NumberRecord,
+    "ai_use_ledger.csv": AiUseRecord,
+    "issue_ledger.csv": IssueRecord,
+}
 
 _Record = TypeVar("_Record", bound=LedgerModel)
 
@@ -318,3 +326,33 @@ def verify_ledgers(
             (number.artifact_id.strip(), number.checksum) for number in numbers
         ),
     )
+
+
+def initialize_ledgers(
+    control_dir: Path, contracts: ManuscriptContracts
+) -> tuple[Path, ...]:
+    """Create empty manuscript ledgers and a contract digest without overwrites."""
+    if not isinstance(contracts, ManuscriptContracts):
+        raise TypeError("contracts must be a ManuscriptContracts instance")
+    control_dir.mkdir(parents=True, exist_ok=True)
+    created: list[Path] = []
+    for filename, model in LEDGER_MODELS.items():
+        destination = control_dir / filename
+        if destination.exists() and destination.stat().st_size > 0:
+            raise LedgerError(f"refusing to overwrite nonempty {filename}")
+        temporary = destination.with_suffix(destination.suffix + ".tmp")
+        pd.DataFrame(columns=list(model.model_fields)).to_csv(temporary, index=False)
+        temporary.replace(destination)
+        created.append(destination)
+
+    canonical = json.dumps(
+        contracts.model_dump(mode="json"),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    digest_path = control_dir / "contract_digest.sha256"
+    digest_path.write_text(
+        sha256(canonical.encode("utf-8")).hexdigest() + "\n",
+        encoding="utf-8",
+    )
+    return (*created, digest_path)
