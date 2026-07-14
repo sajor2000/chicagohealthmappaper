@@ -10,10 +10,12 @@ unnecessary source drift and would violate the frozen-snapshot preference.
 
 ## Evidence and decision
 
-The adapter now binds metadata identity, registered query, primary key, and response schema
-before accepting pages. It uses a separate filtered count, fixed 50,000-row pages, deterministic
-primary-key ordering, and fatal duplicate/count/order/schema/geometry checks. The optional
-`SOCRATA_APP_TOKEN` is a runtime-only header.
+The adapter now binds metadata identity, exact selected field types, registered query, primary
+key, and response schema before accepting pages. It uses the shared bounded HTTP transport, a
+separate filtered count, fixed 50,000-row pages, deterministic primary-key ordering, and fatal
+duplicate/count/order/schema/content-type/geometry checks. The optional `SOCRATA_APP_TOKEN` is
+a runtime-only header. GeoJSON is structurally parsed and must be valid, nonempty, polygonal,
+and finite.
 
 The PLACES request is restricted to Illinois Cook County tracts and only source identifiers,
 population fields, and the source-native `bphigh`, `diabetes`, and `copd` crude-estimate and
@@ -40,9 +42,11 @@ pharmacy, WIC, or other service layer is registered or fetched.
 `verify_frozen_socrata_snapshot` checks every relevant inherited file against
 `sources/public/CHECKSUMS.sha256`, then validates dataset identity and content semantics. The
 PLACES legacy CSV remains byte-for-byte unchanged with 3,258 unique Illinois tract rows and its
-original wide 40-measure layout; those extra legacy columns are retained as historical raw
-source bytes and are not the future adapter's selected query. The Chicago GeoJSON remains
-byte-for-byte unchanged with 77 unique community areas and polygonal geometry. Both legacy
+original wide 40-measure layout; verification requires consistent Illinois county/tract IDs,
+finite required model estimates, unique keys, stable row fields, and a Cook County subset. Those
+extra legacy columns remain historical raw bytes and are not the future selected query. The
+Chicago GeoJSON remains byte-for-byte unchanged with exact IDs 1–77, exact required properties,
+and structurally valid polygonal geometry. Both legacy
 directories lack per-source `manifest.json`/`checksums.sha256`; the repository-wide checksum
 inventory is therefore the documented compatibility boundary.
 

@@ -15,14 +15,18 @@
   They document `$limit`/`$offset` paging, the need for explicit `$order` to keep pages stable,
   the 50,000-row SODA 2.0 page maximum, count aggregation, and lower anonymous rate limits with
   an optional application token.
-- **Installed runtime:** HTTPX 0.28.1. The adapter uses the already-reviewed bounded HTTPX
-  transport conventions and disables redirects on every injected or internally created client
-  request.
+- **Installed runtime:** HTTPX 0.28.1 and Shapely 2.1.2. The adapter delegates to the shared
+  `HttpAcquirer.request_bytes` boundary: fixed 20/120/120/20-second timeouts, exact transient
+  retries (at most five attempts), bounded `Retry-After`, redirects disabled even on injected
+  clients, streaming byte limits before buffering, and exact content-type allowlists. Shapely
+  parses GeoJSON before publication; geometry must be valid, nonempty, polygonal, and finite.
 - **Decision supported:** fetch and validate `/api/views/<id>` before rows; require the exact
   registered ID, title, selected schema, primary key, update timestamp, license, department,
   and geometry type; issue a separate filtered `count(*) AS count`; fetch pages with
   `$limit=50000`, offsets `0, 50000, ...`, and the registered primary-key order; require the
-  count to equal both fetched rows and unique keys. `SOCRATA_APP_TOKEN`, when present, is sent
+  count to equal both fetched rows and unique keys. PLACES rows require the exact selected fields,
+  Cook County/Illinois-consistent 11-digit tract GEOIDs, and finite registered model estimates;
+  Chicago requires the exact properties and area IDs 1 through 77. `SOCRATA_APP_TOKEN` is sent
   only as `X-App-Token` at runtime and is absent from plans, requests manifests, exceptions, and
   snapshot bytes.
 - **Affected code:** `config/source_registry.yml`,

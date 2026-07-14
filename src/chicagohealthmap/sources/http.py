@@ -196,6 +196,80 @@ class HttpAcquirer:
                 raise AcquisitionError("response exceeds configured byte limit")
             yield chunk
 
+    def request_bytes(
+        self,
+        *,
+        method: str,
+        url: str,
+        query: Sequence[tuple[str, str]] = (),
+        headers: Mapping[str, str] | None = None,
+    ) -> bytes:
+        """Return one bounded response using the canonical retry and timeout contract.
+
+        This is the shared JSON/API boundary for adapters that must validate a complete
+        response before writing source-faithful bytes to a snapshot.
+        """
+        runtime_headers = {**self._credential_headers, **dict(headers or {})}
+        owns_client = self._client is None
+        client = self._client or httpx.Client(timeout=HTTP_TIMEOUT, follow_redirects=False)
+        transport_exhausted = False
+        try:
+            for attempt in range(1, MAX_ATTEMPTS + 1):
+                response: httpx.Response | None = None
+                try:
+                    with client.stream(
+                        method,
+                        url,
+                        params=dict(query),
+                        headers=runtime_headers,
+                        timeout=HTTP_TIMEOUT,
+                        follow_redirects=False,
+                    ) as response:
+                        if response.status_code in RETRYABLE_STATUSES:
+                            if attempt == MAX_ATTEMPTS:
+                                raise AcquisitionError(
+                                    f"HTTP {response.status_code} after {MAX_ATTEMPTS} attempts"
+                                )
+                            delay = self._retry_delay(response, attempt)
+                        elif 300 <= response.status_code < 400:
+                            raise AcquisitionError(
+                                f"HTTP {response.status_code}; redirects are disabled"
+                            )
+                        elif 400 <= response.status_code < 500:
+                            raise AcquisitionError(
+                                f"HTTP {response.status_code}; request not retried"
+                            )
+                        elif response.status_code >= 400:
+                            raise AcquisitionError(f"HTTP {response.status_code}; request failed")
+                        else:
+                            observed_type = _content_type(response)
+                            if (
+                                self._expected_content_types
+                                and observed_type not in self._expected_content_types
+                            ):
+                                raise AcquisitionError(
+                                    "unexpected response content type "
+                                    f"{observed_type or '<missing>'}"
+                                )
+                            content = b"".join(self._bounded_chunks(response))
+                            if not content:
+                                raise AcquisitionError("zero-byte response is not publishable")
+                            return content
+                except httpx.RequestError:
+                    if attempt == MAX_ATTEMPTS:
+                        transport_exhausted = True
+                        break
+                    delay = self._retry_delay(None, attempt)
+                self._sleep(delay)
+            if transport_exhausted:
+                raise AcquisitionError(
+                    f"HTTP transport failed after {MAX_ATTEMPTS} attempts"
+                ) from None
+            raise AcquisitionError("HTTP request failed")
+        finally:
+            if owns_client:
+                client.close()
+
     def _request_to_file(
         self,
         source: RegistrySource,

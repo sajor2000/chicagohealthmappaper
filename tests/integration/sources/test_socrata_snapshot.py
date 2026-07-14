@@ -19,13 +19,29 @@ def _source(source_id: str):
     return load_registry(ROOT / "config/source_registry.yml").by_id[source_id]
 
 
+def _community_page() -> dict[str, object]:
+    template = json.loads((ROOT / "tests/fixtures/socrata/page_0001.json").read_text())["features"][
+        0
+    ]
+    features = []
+    for area_id in range(1, 78):
+        feature = json.loads(json.dumps(template))
+        feature["properties"].update(
+            area_numbe=str(area_id),
+            area_num_1=str(area_id),
+            community=f"AREA {area_id}",
+        )
+        features.append(feature)
+    return {"type": "FeatureCollection", "features": features}
+
+
 @respx.mock
 def test_fetches_metadata_count_then_pages_and_never_persists_optional_token(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = _source("chicago_community_areas_current")
     metadata = json.loads((ROOT / "tests/fixtures/socrata/metadata.json").read_text())
-    page = json.loads((ROOT / "tests/fixtures/socrata/page_0001.json").read_text())
+    page = _community_page()
     token = "runtime-only-socrata-token"
     monkeypatch.setenv("SOCRATA_APP_TOKEN", token)
     metadata_route = respx.get("https://data.cityofchicago.org/api/views/igwz-8jzy").mock(
@@ -34,7 +50,7 @@ def test_fetches_metadata_count_then_pages_and_never_persists_optional_token(
     count_route = respx.get(
         "https://data.cityofchicago.org/resource/igwz-8jzy.json",
         params={"$select": "count(*) AS count"},
-    ).mock(return_value=httpx.Response(200, json=[{"count": "2"}]))
+    ).mock(return_value=httpx.Response(200, json=[{"count": "77"}]))
     page_route = respx.get(
         "https://data.cityofchicago.org/resource/igwz-8jzy.geojson",
         params={
@@ -59,7 +75,7 @@ def test_fetches_metadata_count_then_pages_and_never_persists_optional_token(
     request_manifest = json.loads((final / "requests/request_manifest.json").read_text())
     assert request_manifest["count_query"] == {"$select": "count(*) AS count"}
     assert request_manifest["page_query"]["$limit"] == "50000"
-    assert request_manifest["row_count"] == 2
+    assert request_manifest["row_count"] == 77
     assert request_manifest["page_count"] == 1
     assert request_manifest["release"] == source.release
     assert request_manifest["semantics"] == "official community-area boundary geometry"
@@ -76,13 +92,15 @@ def test_fetch_fails_closed_on_duplicate_keys_count_mismatch_order_and_bad_geome
 ) -> None:
     source = _source("chicago_community_areas_current")
     metadata = json.loads((ROOT / "tests/fixtures/socrata/metadata.json").read_text())
-    original = json.loads((ROOT / "tests/fixtures/socrata/page_0001.json").read_text())
+    original = _community_page()
     mutations = {
         "duplicate primary key": lambda page: page["features"][1]["properties"].update(
             area_numbe="1"
         ),
         "stable primary-key order": lambda page: page["features"].reverse(),
-        "geometry": lambda page: page["features"][0].update(geometry=None),
+        "geometry": lambda page: page["features"][0].update(
+            geometry={"type": "MultiPolygon", "coordinates": [1]}
+        ),
     }
     for index, (message, mutate) in enumerate(mutations.items()):
         page = json.loads(json.dumps(original))
@@ -93,7 +111,7 @@ def test_fetch_fails_closed_on_duplicate_keys_count_mismatch_order_and_bad_geome
         respx.get(
             "https://data.cityofchicago.org/resource/igwz-8jzy.json",
             params={"$select": "count(*) AS count"},
-        ).mock(return_value=httpx.Response(200, json=[{"count": "2"}]))
+        ).mock(return_value=httpx.Response(200, json=[{"count": "77"}]))
         respx.get(
             "https://data.cityofchicago.org/resource/igwz-8jzy.geojson",
             params={
@@ -171,7 +189,18 @@ def test_anonymous_places_fetch_preserves_only_registered_model_based_fields(
             "$limit": "50000",
             "$offset": "0",
         },
-    ).mock(return_value=httpx.Response(200, json=[row]))
+    ).mock(
+        return_value=httpx.Response(
+            200,
+            content=(
+                ",".join(row)
+                + "\n"
+                + ",".join(f'"{value}"' if "," in value else value for value in row.values())
+                + "\n"
+            ).encode(),
+            headers={"content-type": "text/csv"},
+        )
+    )
 
     manifest = SocrataAdapter(environ={}).fetch(
         source, SnapshotWriter(tmp_path, source.source_id, "2026-07-14")
@@ -207,7 +236,7 @@ def test_fetch_rejects_invalid_page_response_types_and_cleans_staging(
     respx.get(
         "https://data.cityofchicago.org/resource/igwz-8jzy.json",
         params={"$select": "count(*) AS count"},
-    ).mock(return_value=httpx.Response(200, json=[{"count": "1"}]))
+    ).mock(return_value=httpx.Response(200, json=[{"count": "77"}]))
     respx.get(
         "https://data.cityofchicago.org/resource/igwz-8jzy.geojson",
         params={
@@ -238,7 +267,7 @@ def test_fetch_rejects_page_content_over_limit_before_publication(
     respx.get(
         "https://data.cityofchicago.org/resource/igwz-8jzy.json",
         params={"$select": "count(*) AS count"},
-    ).mock(return_value=httpx.Response(200, json=[{"count": "1"}]))
+    ).mock(return_value=httpx.Response(200, json=[{"count": "77"}]))
     respx.get(
         "https://data.cityofchicago.org/resource/igwz-8jzy.geojson",
         params={
@@ -250,7 +279,107 @@ def test_fetch_rejects_page_content_over_limit_before_publication(
     ).mock(return_value=httpx.Response(200, json={"type": "FeatureCollection", "features": []}))
     writer = SnapshotWriter(tmp_path, source.source_id, "2026-07-14")
 
-    with pytest.raises(SocrataResponseError, match="content limit"):
+    with pytest.raises(SocrataResponseError, match="request failed"):
         SocrataAdapter().fetch(source, writer)
 
+    assert not writer.staging_path.exists()
+
+
+@respx.mock
+@pytest.mark.parametrize("status", [408, 425, 429, 500, 502, 503, 504])
+def test_socrata_retries_exact_transient_status_and_validates_json_content_type(
+    tmp_path: Path, status: int
+) -> None:
+    source = _source("chicago_community_areas_current")
+    metadata = json.loads((ROOT / "tests/fixtures/socrata/metadata.json").read_text())
+    metadata_route = respx.get("https://data.cityofchicago.org/api/views/igwz-8jzy").mock(
+        side_effect=[
+            httpx.Response(
+                status, headers={"Retry-After": "0", "content-type": "application/json"}
+            ),
+            httpx.Response(200, json=metadata),
+        ]
+    )
+    respx.get(
+        "https://data.cityofchicago.org/resource/igwz-8jzy.json",
+        params={"$select": "count(*) AS count"},
+    ).mock(return_value=httpx.Response(200, json=[{"count": "77"}]))
+    respx.get("https://data.cityofchicago.org/resource/igwz-8jzy.geojson").mock(
+        return_value=httpx.Response(200, json=_community_page())
+    )
+
+    SocrataAdapter(sleep=lambda _: None).fetch(
+        source, SnapshotWriter(tmp_path, source.source_id, "2026-07-14")
+    )
+
+    assert metadata_route.call_count == 2
+
+    bad_writer = SnapshotWriter(tmp_path, source.source_id, "2026-07-15")
+    respx.get("https://data.cityofchicago.org/api/views/igwz-8jzy").mock(
+        return_value=httpx.Response(200, content=b"{}", headers={"content-type": "text/html"})
+    )
+    with pytest.raises(SocrataResponseError, match="request failed"):
+        SocrataAdapter(sleep=lambda _: None).fetch(source, bad_writer)
+    assert not bad_writer.staging_path.exists()
+
+
+def test_socrata_forces_timeout_disables_redirects_and_redacts_token(tmp_path: Path) -> None:
+    source = _source("chicago_community_areas_current")
+    secret = "socrata-review-secret"
+    observed: list[dict[str, float]] = []
+    evil_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal evil_calls
+        observed.append(request.extensions["timeout"])
+        if request.url.host == "evil.example":
+            evil_calls += 1
+            return httpx.Response(200, json={})
+        return httpx.Response(302, headers={"location": "https://evil.example/collect"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True, timeout=1)
+    writer = SnapshotWriter(tmp_path, source.source_id, "2026-07-14")
+    try:
+        with pytest.raises(SocrataResponseError) as captured:
+            SocrataAdapter(
+                client=client, environ={"SOCRATA_APP_TOKEN": secret}, sleep=lambda _: None
+            ).fetch(source, writer)
+    finally:
+        client.close()
+    assert observed == [{"connect": 20.0, "read": 120.0, "write": 120.0, "pool": 20.0}]
+    assert evil_calls == 0
+    assert secret not in repr(captured.value)
+    assert captured.value.__cause__ is None
+    assert captured.value.__context__ is None
+    assert not writer.staging_path.exists()
+
+
+def test_socrata_rejects_oversized_stream_while_reading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _source("chicago_community_areas_current")
+    metadata = json.loads((ROOT / "tests/fixtures/socrata/metadata.json").read_text())
+
+    class LargeStream(httpx.SyncByteStream):
+        def __iter__(self):
+            yield b"12345678"
+            yield b"abcdefgh"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/api/views/"):
+            return httpx.Response(200, json=metadata)
+        if request.url.path.endswith(".json"):
+            return httpx.Response(200, json=[{"count": "77"}])
+        return httpx.Response(
+            200, stream=LargeStream(), headers={"content-type": "application/geo+json"}
+        )
+
+    monkeypatch.setattr("chicagohealthmap.sources.adapters.socrata._MAX_PAGE_BYTES", 10)
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    writer = SnapshotWriter(tmp_path, source.source_id, "2026-07-14")
+    try:
+        with pytest.raises(SocrataResponseError, match="request failed"):
+            SocrataAdapter(client=client, sleep=lambda _: None).fetch(source, writer)
+    finally:
+        client.close()
     assert not writer.staging_path.exists()

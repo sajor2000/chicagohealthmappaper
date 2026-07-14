@@ -278,12 +278,12 @@ sources:
     catalog_id: yjkw-uj5s
     release: 2025 release; BRFSS model inputs 2023/2022; 2023 tract boundaries
     years: ["2025 release", "2023 BRFSS", "2022 BRFSS biennial measures", "2023 tract boundaries"]
-    geography: All United States census tracts; request restricts Illinois before downstream Chicago/Cook filtering
+    geography: Request restricts to Cook County, Illinois tracts; downstream analysis intersects the Chicago study boundary
     license: Public Domain in Socrata metadata.
     access_date: 2026-07-14
     citation: Centers for Disease Control and Prevention. PLACES Census Tract Data (GIS Friendly Format), 2025 release, dataset yjkw-uj5s.
     citation_url: https://data.cdc.gov/500-Cities-Places/PLACES-Census-Tract-Data-GIS-Friendly-Format-2025-/yjkw-uj5s
-    expected_grain: one row per census tract with model-based measure columns and confidence intervals
+    expected_grain: one Cook County census tract per row with model-based hypertension, diabetes, and COPD estimates and confidence intervals
     primary_key: [tractfips]
     request:
       method: GET

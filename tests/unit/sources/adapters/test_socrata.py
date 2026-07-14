@@ -9,6 +9,7 @@ from chicagohealthmap.sources.adapters.socrata import (
     PAGE_LIMIT,
     SocrataAdapter,
     SocrataResponseError,
+    _validate_row_fields,
     parse_socrata_metadata,
     request_manifest_hash,
     verify_frozen_socrata_snapshot,
@@ -112,6 +113,16 @@ def test_metadata_parser_requires_exact_identity_schema_and_geometry() -> None:
     with pytest.raises(SocrataResponseError, match="geometry"):
         parse_socrata_metadata(bad_geometry, source)
 
+    malformed_column = json.loads(json.dumps(payload))
+    malformed_column["columns"][0] = [1]
+    with pytest.raises(SocrataResponseError, match="schema"):
+        parse_socrata_metadata(malformed_column, source)
+
+    drifted_type = json.loads(json.dumps(payload))
+    drifted_type["columns"][1]["dataTypeName"] = "text"
+    with pytest.raises(SocrataResponseError, match="schema"):
+        parse_socrata_metadata(drifted_type, source)
+
 
 @pytest.mark.parametrize(
     "source_id",
@@ -124,6 +135,39 @@ def test_metadata_parser_requires_exact_identity_schema_and_geometry() -> None:
 def test_adapter_refuses_every_non_registered_socrata_source(source_id: str) -> None:
     with pytest.raises(ValueError, match="approved Socrata"):
         SocrataAdapter().plan(_source(source_id))
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda row: row.update(unexpected="field"),
+        lambda row: row.pop("countyname"),
+        lambda row: row.update(countyfips="17043"),
+        lambda row: row.update(tractfips="1703101010"),
+        lambda row: row.update(bphigh_crudeprev="NaN"),
+    ],
+)
+def test_places_rows_reject_field_geography_geoid_and_measure_drift(mutation) -> None:
+    source = _source("cdc_places_current_tract")
+    row = {
+        "stateabbr": "IL",
+        "statedesc": "Illinois",
+        "countyname": "Cook",
+        "countyfips": "17031",
+        "tractfips": "17031010100",
+        "totalpopulation": "1000",
+        "totalpop18plus": "800",
+        "bphigh_crudeprev": "30.1",
+        "bphigh_crude95ci": "(28,32)",
+        "diabetes_crudeprev": "10.2",
+        "diabetes_crude95ci": "(9,11)",
+        "copd_crudeprev": "6.3",
+        "copd_crude95ci": "(5,7)",
+    }
+    mutation(row)
+
+    with pytest.raises(SocrataResponseError):
+        _validate_row_fields(row, source, geojson=False)
 
 
 @pytest.mark.parametrize(

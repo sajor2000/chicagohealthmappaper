@@ -7,7 +7,9 @@ import hashlib
 import io
 import json
 import os
-from collections.abc import Mapping
+import re
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -16,8 +18,11 @@ from urllib.parse import urlsplit
 
 import httpx
 from pydantic import HttpUrl
+from shapely.errors import GEOSException  # type: ignore[import-untyped]
+from shapely.geometry import shape  # type: ignore[import-untyped]
 
 from chicagohealthmap.sources.adapters.base import AcquisitionPlan
+from chicagohealthmap.sources.http import AcquisitionError, HttpAcquirer
 from chicagohealthmap.sources.models import SnapshotManifest
 from chicagohealthmap.sources.registry import RegistrySource
 from chicagohealthmap.sources.snapshot import SnapshotWriter, sha256_file
@@ -29,6 +34,7 @@ _MAX_PAGE_BYTES = 256 * 1024 * 1024
 _MAX_ROWS = 2_000_000
 _APPROVED_IDS = frozenset({"cdc_places_current_tract", "chicago_community_areas_current"})
 _GEOMETRY_TYPES = frozenset({"polygon", "multipolygon"})
+_TRACT_GEOID = re.compile(r"^17\d{9}$")
 _PLACES_FIELDS = (
     "stateabbr",
     "statedesc",
@@ -52,6 +58,31 @@ _CHICAGO_FIELDS = (
     "shape_area",
     "shape_len",
 )
+_FIELD_TYPES: dict[str, dict[str, str]] = {
+    "cdc_places_current_tract": {
+        "stateabbr": "text",
+        "statedesc": "text",
+        "countyname": "text",
+        "countyfips": "text",
+        "tractfips": "text",
+        "totalpopulation": "text",
+        "totalpop18plus": "number",
+        "bphigh_crudeprev": "number",
+        "bphigh_crude95ci": "text",
+        "diabetes_crudeprev": "number",
+        "diabetes_crude95ci": "text",
+        "copd_crudeprev": "number",
+        "copd_crude95ci": "text",
+    },
+    "chicago_community_areas_current": {
+        "the_geom": "multipolygon",
+        "area_numbe": "number",
+        "community": "text",
+        "area_num_1": "text",
+        "shape_area": "number",
+        "shape_len": "number",
+    },
+}
 _EXACT_REQUESTS: dict[str, dict[str, str]] = {
     "cdc_places_current_tract": {
         "$select": ",".join(_PLACES_FIELDS),
@@ -194,6 +225,11 @@ def parse_socrata_metadata(payload: object, source: RegistrySource) -> SocrataMe
         raise SocrataResponseError(
             "Socrata geometry metadata differs from the registered polygon type"
         )
+    if any(
+        field_types.get(field) != data_type
+        for field, data_type in _FIELD_TYPES[source.source_id].items()
+    ):
+        raise SocrataResponseError("Socrata metadata schema field types differ from registry")
     updated_at = payload.get("rowsUpdatedAt")
     attribution = payload.get("attribution")
     license_payload = payload.get("license")
@@ -300,6 +336,18 @@ def _parse_page(content: bytes, source: RegistrySource) -> tuple[list[dict[str, 
                 or not geometry["coordinates"]
             ):
                 raise SocrataResponseError("Socrata geometry is missing or invalid")
+            if source.source_id == "chicago_community_areas_current":
+                try:
+                    parsed_geometry = shape(geometry)
+                except (GEOSException, TypeError, ValueError, AttributeError):
+                    raise SocrataResponseError("Socrata geometry is malformed") from None
+                if (
+                    parsed_geometry.geom_type.casefold() not in _GEOMETRY_TYPES
+                    or parsed_geometry.is_empty
+                    or not parsed_geometry.is_valid
+                    or any(not Decimal(str(value)).is_finite() for value in parsed_geometry.bounds)
+                ):
+                    raise SocrataResponseError("Socrata geometry is malformed")
             rows.append(properties)
         return rows, payload
     if not isinstance(payload, list) or any(not isinstance(row, dict) for row in payload):
@@ -320,6 +368,52 @@ def _comparable(value: object, data_type: str) -> object:
     return str(value)
 
 
+def _validate_row_fields(
+    row: Mapping[str, object], source: RegistrySource, *, geojson: bool
+) -> None:
+    expected = set(_selected_fields(source))
+    if geojson:
+        expected.remove("the_geom")
+    if set(row) != expected:
+        raise SocrataResponseError("Socrata page field set differs from registry")
+    if source.source_id == "cdc_places_current_tract":
+        _validate_places_domain(row, cook_only=True)
+
+
+def _validate_places_domain(row: Mapping[str, object], *, cook_only: bool) -> None:
+    tract = row.get("tractfips")
+    county = row.get("countyfips")
+    if (
+        row.get("stateabbr") != "IL"
+        or row.get("statedesc") != "Illinois"
+        or not isinstance(row.get("countyname"), str)
+        or not row["countyname"]
+        or not isinstance(county, str)
+        or re.fullmatch(r"^17\d{3}$", county) is None
+        or cook_only
+        and (county != "17031" or row.get("countyname") != "Cook")
+        or not isinstance(tract, str)
+        or _TRACT_GEOID.fullmatch(tract) is None
+        or not tract.startswith(county)
+    ):
+        raise SocrataResponseError("PLACES row violates the registered geographic domain")
+    for field in ("totalpopulation", "totalpop18plus"):
+        raw = row.get(field)
+        if not isinstance(raw, (str, int)) or not str(raw).isdigit():
+            raise SocrataResponseError("PLACES row has an invalid population value")
+    for field in ("bphigh_crudeprev", "diabetes_crudeprev", "copd_crudeprev"):
+        try:
+            value = Decimal(str(row.get(field)))
+        except InvalidOperation:
+            raise SocrataResponseError("PLACES row has an invalid model estimate") from None
+        if not value.is_finite() or value < 0 or value > 100:
+            raise SocrataResponseError("PLACES row has an invalid model estimate")
+    for field in ("bphigh_crude95ci", "diabetes_crude95ci", "copd_crude95ci"):
+        interval = row.get(field)
+        if not isinstance(interval, str) or not interval.strip():
+            raise SocrataResponseError("PLACES row lacks a registered confidence interval")
+
+
 class SocrataAdapter:
     """Acquire exact registered SODA queries with deterministic, reconciled paging."""
 
@@ -328,9 +422,11 @@ class SocrataAdapter:
         *,
         client: httpx.Client | None = None,
         environ: Mapping[str, str] | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._client = client
         self._environ = environ if environ is not None else os.environ
+        self._sleep = sleep
 
     @staticmethod
     def count_parameters(source: RegistrySource) -> tuple[tuple[str, str], ...]:
@@ -390,19 +486,27 @@ class SocrataAdapter:
         headers: Mapping[str, str],
         maximum_bytes: int,
         label: str,
+        expected_content_types: tuple[str, ...],
+        sleep: Callable[[float], None],
     ) -> bytes:
+        failed = False
         try:
-            response = client.get(
-                url, params=dict(parameters), headers=dict(headers), follow_redirects=False
+            return HttpAcquirer(
+                client=client,
+                expected_content_types=expected_content_types,
+                credential_headers=headers,
+                max_response_bytes=maximum_bytes,
+                sleep=sleep,
+            ).request_bytes(
+                method="GET",
+                url=url,
+                query=parameters,
             )
-        except httpx.HTTPError:
+        except AcquisitionError:
+            failed = True
+        if failed:
             raise SocrataResponseError("Socrata request failed") from None
-        if response.status_code != 200:
-            raise SocrataResponseError(f"Socrata {label} request failed with HTTP status")
-        content = response.content
-        if len(content) > maximum_bytes:
-            raise SocrataResponseError(f"Socrata {label} response exceeds the content limit")
-        return content
+        raise AssertionError("unreachable")
 
     def fetch(self, source: RegistrySource, writer: SnapshotWriter) -> SnapshotManifest:
         """Fetch metadata, count, and all pages before atomic snapshot publication."""
@@ -416,7 +520,7 @@ class SocrataAdapter:
         count_url = f"https://{source.official_domain}/resource/{source.catalog_id}.json"
         endpoint = str(source.endpoint_url)
         owns_client = self._client is None
-        client = self._client or httpx.Client(timeout=120.0, follow_redirects=False)
+        client = self._client or httpx.Client(follow_redirects=False)
         try:
             metadata_content = self._response(
                 client,
@@ -425,6 +529,8 @@ class SocrataAdapter:
                 headers=headers,
                 maximum_bytes=_MAX_METADATA_BYTES,
                 label="metadata",
+                expected_content_types=("application/json",),
+                sleep=self._sleep,
             )
             metadata_payload = _parse_json(metadata_content, "metadata")
             metadata = parse_socrata_metadata(metadata_payload, source)
@@ -438,8 +544,12 @@ class SocrataAdapter:
                 headers=headers,
                 maximum_bytes=_MAX_COUNT_BYTES,
                 label="count",
+                expected_content_types=("application/json",),
+                sleep=self._sleep,
             )
             expected_count = _parse_count(count_content)
+            if source.source_id == "chicago_community_areas_current" and expected_count != 77:
+                raise SocrataResponseError("Chicago Socrata count must be exactly 77")
             writer.write_bytes("original/count/count.json", count_content)
             writer.annotate_file("original/count/count.json", row_count=1, page_count=1)
 
@@ -458,17 +568,19 @@ class SocrataAdapter:
                     headers=headers,
                     maximum_bytes=_MAX_PAGE_BYTES,
                     label="page",
+                    expected_content_types=(
+                        ("text/csv", "application/csv", "application/octet-stream")
+                        if suffix == "csv"
+                        else ("application/geo+json", "application/json")
+                    ),
+                    sleep=self._sleep,
                 )
                 rows, _ = _parse_page(content, source)
                 expected_page_rows = min(PAGE_LIMIT, expected_count - fetched_count)
                 if len(rows) != expected_page_rows:
                     raise SocrataResponseError("Socrata page termination differs from count(*)")
-                required_row_fields = set(_selected_fields(source))
-                if suffix == "geojson":
-                    required_row_fields.discard("the_geom")
                 for row in rows:
-                    if not required_row_fields.issubset(row):
-                        raise SocrataResponseError("Socrata page schema differs from metadata")
+                    _validate_row_fields(row, source, geojson=suffix == "geojson")
                     key = tuple(
                         _comparable(row.get(field), metadata.field_types[field])
                         for field in source.primary_key
@@ -487,6 +599,12 @@ class SocrataAdapter:
 
             if fetched_count != expected_count or len(observed_keys) != expected_count:
                 raise SocrataResponseError("Socrata count does not equal unique fetched rows")
+            if source.source_id == "chicago_community_areas_current" and observed_keys != {
+                (Decimal(area_id),) for area_id in range(1, 78)
+            }:
+                raise SocrataResponseError(
+                    "Chicago community-area IDs must be exactly 1 through 77"
+                )
             request_manifest = _manifest_core(source)
             request_manifest.update(
                 {
@@ -568,20 +686,27 @@ def verify_frozen_socrata_snapshot(root: Path, source: RegistrySource) -> Frozen
         if source.source_id == "cdc_places_current_tract":
             places_rows = _parse_csv_rows(data_path.read_bytes(), "frozen PLACES")
             required = set(_PLACES_FIELDS)
-            if len(places_rows) != 3258 or any(row.get("stateabbr") != "IL" for row in places_rows):
+            if len(places_rows) != 3258:
                 raise SocrataResponseError("frozen PLACES Illinois row inventory differs")
             if not places_rows or not required.issubset(places_rows[0]):
                 raise SocrataResponseError("frozen PLACES required measure fields differ")
-            if len({row["tractfips"] for row in places_rows}) != len(places_rows):
+            header = set(places_rows[0])
+            if any(set(row) != header for row in places_rows):
+                raise SocrataResponseError("frozen PLACES row field sets differ")
+            for places_row in places_rows:
+                _validate_places_domain(places_row, cook_only=False)
+            if not any(places_row["countyfips"] == "17031" for places_row in places_rows):
+                raise SocrataResponseError("frozen PLACES snapshot lacks Cook County tracts")
+            if len({places_row["tractfips"] for places_row in places_rows}) != len(places_rows):
                 raise SocrataResponseError("frozen PLACES primary keys are not unique")
             row_count = len(places_rows)
         else:
             payload = json.loads(data_path.read_text(encoding="utf-8"))
             chicago_rows, _ = _parse_page(_canonical_json(payload), source)
-            if (
-                len(chicago_rows) != 77
-                or len({str(row["area_numbe"]) for row in chicago_rows}) != 77
-            ):
+            for chicago_row in chicago_rows:
+                _validate_row_fields(chicago_row, source, geojson=True)
+            area_ids = {str(chicago_row["area_numbe"]) for chicago_row in chicago_rows}
+            if len(chicago_rows) != 77 or area_ids != {str(value) for value in range(1, 78)}:
                 raise SocrataResponseError("frozen Chicago community-area inventory differs")
             row_count = len(chicago_rows)
         return FrozenSocrataSnapshot(source.source_id, "2026-07-13", len(paths), row_count)
