@@ -663,16 +663,27 @@ def verify_source(
     selected = _select_registry_sources(registry, all_sources=all_sources, source_id=source)
     snapshots: list[tuple[Path, str]] = []
     for selected_source in selected:
-        root = paths.sources / "public" / selected_source.source_id / "snapshots"
+        public_root = paths.sources / "public"
+        source_root = public_root / selected_source.source_id
+        root = source_root / "snapshots"
         if not root.exists():
             continue
         try:
+            if (
+                paths.sources.is_symlink()
+                or public_root.is_symlink()
+                or source_root.is_symlink()
+                or root.is_symlink()
+                or source_root.resolve(strict=True).parent != public_root.resolve(strict=True)
+                or root.resolve(strict=True).parent != source_root.resolve(strict=True)
+            ):
+                raise ValueError("public snapshot collection path escape")
             snapshots.extend(
                 (candidate, selected_source.source_id)
                 for candidate in sorted(root.iterdir())
                 if candidate.is_dir()
             )
-        except OSError:
+        except (OSError, ValueError):
             typer.echo("Public snapshot verification failed", err=True)
             raise typer.Exit(code=1) from None
     for snapshot, source_id in snapshots:

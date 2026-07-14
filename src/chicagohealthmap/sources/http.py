@@ -207,6 +207,7 @@ class HttpAcquirer:
         headers = list(self._credential_headers.items())
         owns_client = self._client is None
         client = self._client or httpx.Client(timeout=HTTP_TIMEOUT)
+        transport_exhausted = False
         try:
             for attempt in range(1, MAX_ATTEMPTS + 1):
                 response: httpx.Response | None = None
@@ -216,6 +217,8 @@ class HttpAcquirer:
                         str(source.request.url),
                         params=dict(query),
                         headers=headers,
+                        timeout=HTTP_TIMEOUT,
+                        follow_redirects=False,
                     ) as response:
                         if response.status_code in RETRYABLE_STATUSES:
                             if attempt == MAX_ATTEMPTS:
@@ -223,6 +226,10 @@ class HttpAcquirer:
                                     f"HTTP {response.status_code} after {MAX_ATTEMPTS} attempts"
                                 )
                             delay = self._retry_delay(response, attempt)
+                        elif 300 <= response.status_code < 400:
+                            raise AcquisitionError(
+                                f"HTTP {response.status_code}; redirects are disabled"
+                            )
                         elif 400 <= response.status_code < 500:
                             raise AcquisitionError(
                                 f"HTTP {response.status_code}; request not retried"
@@ -238,15 +245,20 @@ class HttpAcquirer:
                                 raise AcquisitionError(
                                     f"unexpected response content type {observed_type or '<missing>'}"
                                 )
-                            writer.write_chunks(relative_path, self._bounded_chunks(response))
+                            record = writer.write_chunks(
+                                relative_path, self._bounded_chunks(response)
+                            )
+                            if record.byte_count == 0:
+                                raise AcquisitionError("zero-byte response is not publishable")
                             return
-                except httpx.RequestError as error:
+                except httpx.RequestError:
                     if attempt == MAX_ATTEMPTS:
-                        raise AcquisitionError(
-                            f"HTTP transport failed after {MAX_ATTEMPTS} attempts"
-                        ) from error
+                        transport_exhausted = True
+                        break
                     delay = self._retry_delay(None, attempt)
                 self._sleep(delay)
+            if transport_exhausted:
+                raise AcquisitionError(f"HTTP transport failed after {MAX_ATTEMPTS} attempts")
         finally:
             if owns_client:
                 client.close()

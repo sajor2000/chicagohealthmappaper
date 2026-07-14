@@ -170,3 +170,28 @@ def test_verify_rejects_a_snapshot_directory_symlink(project: Path, tmp_path: Pa
 
     assert result.exit_code != 0
     assert result.output == "Public snapshot verification failed\n"
+
+
+def test_verify_rejects_symlinked_snapshots_collection_without_reading_external_files(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source_id = "census_tiger_2024_tract"
+    external = tmp_path / "external-snapshots"
+    (external / "2026-07-14").mkdir(parents=True)
+    sentinel = external / "2026-07-14" / "manifest.json"
+    sentinel.write_text("external sentinel must not be read")
+    source_root = project / "sources" / "public" / source_id
+    source_root.mkdir(parents=True)
+    (source_root / "snapshots").symlink_to(external, target_is_directory=True)
+    original_read_text = Path.read_text
+
+    def reject_external_read(path: Path, *args: object, **kwargs: object) -> str:
+        if path == sentinel:
+            raise AssertionError("external sentinel was read")
+        return original_read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", reject_external_read)
+    result = CliRunner().invoke(app, ["sources", "verify", "--source", source_id])
+
+    assert result.exit_code != 0
+    assert result.output == "Public snapshot verification failed\n"

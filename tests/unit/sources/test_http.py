@@ -280,3 +280,161 @@ def test_runtime_secret_channels_accept_only_credential_named_fields() -> None:
         HttpAcquirer(credential_query={"offset": "hidden-change"})
     with pytest.raises(ValueError, match="credential_headers"):
         HttpAcquirer(credential_headers={"Accept": "hidden-change"})
+
+
+@respx.mock
+def test_redirect_is_terminal_even_when_injected_client_follows_and_secrets_never_move(
+    tmp_path: Path, tiger_source: RegistrySource
+) -> None:
+    secret = "redirect-secret-92741"
+    origin = respx.get(str(tiger_source.endpoint_url)).mock(
+        return_value=httpx.Response(302, headers={"location": "https://evil.example/collect"})
+    )
+    evil = respx.get("https://evil.example/collect").mock(
+        return_value=httpx.Response(200, content=b"stolen")
+    )
+    writer = SnapshotWriter(tmp_path, tiger_source.source_id, "2026-07-14")
+    client = httpx.Client(follow_redirects=True)
+    try:
+        with pytest.raises(AcquisitionError, match="HTTP 302") as captured:
+            HttpAcquirer(
+                client=client,
+                credential_headers={"X-API-Key": secret},
+                credential_query={"api_key": secret},
+            ).fetch(tiger_source, writer)
+    finally:
+        client.close()
+
+    assert origin.call_count == 1
+    assert evil.call_count == 0
+    rendered = repr(captured.value)
+    assert secret not in rendered
+    assert captured.value.__cause__ is None
+    assert captured.value.__context__ is None
+    assert not writer.staging_path.exists()
+
+
+@respx.mock
+def test_zero_byte_success_is_rejected(tmp_path: Path, tiger_source: RegistrySource) -> None:
+    route = respx.get(str(tiger_source.endpoint_url)).mock(
+        return_value=httpx.Response(200, content=b"", headers={"content-type": "application/zip"})
+    )
+    writer = SnapshotWriter(tmp_path, tiger_source.source_id, "2026-07-14")
+
+    with pytest.raises(AcquisitionError, match="zero-byte"):
+        HttpAcquirer(expected_content_types=("application/zip",)).fetch(tiger_source, writer)
+
+    assert route.call_count == 1
+    assert not writer.staging_path.exists()
+
+
+def test_exact_timeout_is_forced_on_every_injected_client_request(
+    tmp_path: Path, tiger_source: RegistrySource
+) -> None:
+    observed: list[dict[str, float]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed.append(request.extensions["timeout"])
+        return httpx.Response(200, content=b"complete", headers={"content-type": "application/zip"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), timeout=1.0)
+    writer = SnapshotWriter(tmp_path, tiger_source.source_id, "2026-07-14")
+    try:
+        HttpAcquirer(client=client, expected_content_types=("application/zip",)).fetch(
+            tiger_source, writer
+        )
+    finally:
+        client.close()
+
+    assert observed == [{"connect": 20.0, "read": 120.0, "write": 120.0, "pool": 20.0}]
+
+
+class _FailingStream(httpx.SyncByteStream):
+    def __iter__(self):
+        yield b"partial-secret-free-bytes"
+        raise httpx.ReadError("stream failed")
+
+
+def test_partial_stream_retries_with_fresh_file_and_publishes_once(
+    tmp_path: Path, tiger_source: RegistrySource
+) -> None:
+    attempts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(
+                200, stream=_FailingStream(), headers={"content-type": "application/zip"}
+            )
+        return httpx.Response(
+            200, content=b"complete-second-attempt", headers={"content-type": "application/zip"}
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    writer = SnapshotWriter(tmp_path, tiger_source.source_id, "2026-07-14")
+    try:
+        manifest = HttpAcquirer(
+            client=client,
+            expected_content_types=("application/zip",),
+            sleep=lambda _: None,
+        ).fetch(tiger_source, writer)
+    finally:
+        client.close()
+
+    final = tmp_path / tiger_source.source_id / "snapshots" / "2026-07-14"
+    assert attempts == 2
+    assert len(manifest.files) == 1
+    assert (final / manifest.files[0].path).read_bytes() == b"complete-second-attempt"
+
+
+def test_partial_stream_exhaustion_cleans_every_attempt(
+    tmp_path: Path, tiger_source: RegistrySource
+) -> None:
+    attempts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(
+            200, stream=_FailingStream(), headers={"content-type": "application/zip"}
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    writer = SnapshotWriter(tmp_path, tiger_source.source_id, "2026-07-14")
+    try:
+        with pytest.raises(AcquisitionError, match="after 5 attempts") as captured:
+            HttpAcquirer(client=client, sleep=lambda _: None).fetch(tiger_source, writer)
+    finally:
+        client.close()
+
+    assert attempts == 5
+    assert captured.value.__cause__ is None
+    assert captured.value.__context__ is None
+    assert not writer.staging_path.exists()
+
+
+def test_transport_exception_chain_cannot_retain_runtime_secret(
+    tmp_path: Path, tiger_source: RegistrySource
+) -> None:
+    secret = "transport-secret-92741"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout(f"failed request {request.url}", request=request)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    writer = SnapshotWriter(tmp_path, tiger_source.source_id, "2026-07-14")
+    try:
+        with pytest.raises(AcquisitionError) as captured:
+            HttpAcquirer(
+                client=client,
+                credential_headers={"X-API-Key": secret},
+                credential_query={"api_key": secret},
+                sleep=lambda _: None,
+            ).fetch(tiger_source, writer)
+    finally:
+        client.close()
+
+    assert secret not in repr(captured.value)
+    assert captured.value.__cause__ is None
+    assert captured.value.__context__ is None

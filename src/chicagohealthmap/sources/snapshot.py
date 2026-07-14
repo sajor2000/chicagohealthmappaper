@@ -276,7 +276,8 @@ class SnapshotWriter:
         except BaseException:
             if created_destination:
                 destination.unlink(missing_ok=True)
-            self.cleanup()
+                _fsync_directory(destination.parent)
+            self._files.pop(relative_path, None)
             raise
 
     def annotate_file(
