@@ -85,3 +85,28 @@ they remain registered dependencies for the 2019 ACS and PLACES 2025 vintages. T
 renders exact Census adapter dry-runs but disables live Census fetching by default and
 directs reviewers to this frozen snapshot. No Census request or bulk download was made
 during Task 13.
+
+## Offline normalization, citations, and lineage
+
+Task 16 verifies every record in `sources/public/CHECKSUMS.sha256` and
+`sources/curated/metopio/CHECKSUMS.sha256` before reading a public snapshot. It then writes
+source-faithful Parquet plus `.schema.json` companions under ignored
+`data/interim/public/` and `data/processed/public/`. No live endpoint is contacted.
+
+The materialization contains 13 tables and 641,977 rows: a 14-record registered-source
+inventory; exact Atlas VRLE and VRDTHR observations; Cook County PLACES hypertension,
+diagnosed-diabetes, and COPD model-based estimates; Cook County SVI ranks; Illinois HRSA
+sites; 77 community-area boundaries; all four registered Cook County TIGER tract vintages;
+and paired estimate/MOE records for every registered 2022 and 2024 ACS detailed-table cell.
+The legacy 2019 ACS sequence archive remains inventory/citation-only because no record-level
+table is emitted until its sequence templates are decoded through an explicit, tested
+positional contract.
+
+`outputs/provenance/` contains a 16-record data-source inventory (14 public registry
+snapshots, the restricted CAPriCORN/ChicagoHealthMap extract, and the archived website
+methods), 16 CSL JSON/BibTeX dataset citations, 1,250 field-lineage records, and an empty
+header-only table/figure registry because no Task 16 table or figure is registered for
+publication. CAPriCORN citations use the archived approved CONSCIENCE citation, extract
+date, and access restriction without exposing an absolute path. The methods glossary
+informs that citation and source interpretation only; it cannot promote any of the 549
+unverified export positions. Gate 3 therefore remains closed.

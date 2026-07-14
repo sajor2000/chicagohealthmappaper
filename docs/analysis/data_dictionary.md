@@ -15,6 +15,37 @@ No primary key or foreign key is verified. Nullability is conservatively true; u
 `source_text`; suppression semantics are unverified. These declarations prevent a
 plausible interpretation from becoming an analysis contract.
 
+## Public normalized table contract
+
+Public-source normalization is independent of the blocked first-party export. Every row
+has `source_id`, `snapshot_id`, `source_record_id`, a JSON `source_field_map`,
+`release_vintage`, `geography_type`, `geography_id`, and `time_period`. Every Parquet file
+has a `.schema.json` companion recording its columns, logical types, row count, and schema
+version. No normalized table has an unqualified field named `prevalence`.
+
+| Table family | Source-faithful value fields | Interpretation |
+| --- | --- | --- |
+| `chicago_health_atlas_life_expectancy` | `indicator_id`, `indicator_label`, `estimate`, `standard_error` | Exact published label `Life expectancy` and topic `VRLE`; not mortality. |
+| `chicago_health_atlas_mortality` | `indicator_id`, `indicator_label`, `estimate`, `standard_error` | Exact published label `All-cause mortality rate` and topic `VRDTHR`; not life expectancy. |
+| `cdc_places_current_tract` | `measure_id`, `measure_type`, `model_based_estimate`, `confidence_interval` | `measure_type` is always `model_based_estimate`; values are not direct survey or EHR prevalence. |
+| `census_acs_2022_5y`, `census_acs_2024_5y` | `variable_id`, `estimate`, `margin_of_error` | Each estimate remains paired with its exact ACS margin-of-error source field. |
+| `cdc_svi_2022_tract` | `variable_id`, `svi_percentile_rank` | Release-specific overall/theme ranks; not an invariant longitudinal scale. |
+| `hrsa_health_centers_current` | `site_name`, `site_type`, `longitude`, `latitude` | Illinois site records; officially suppressible coordinates remain missing. |
+| `chicago_community_areas_current` | `community_area_name`, `geometry_wkt` | Exact valid 77-area polygon snapshot. |
+| `census_tiger_{2019,2020,2023,2024}_tract` | `state_fips`, `county_fips`, `geometry_wkt`, `crs`, `tract_vintage` | Cook County tract polygons retain their exact vintage; vintages are never silently joined. |
+| `source_inventory` | organization, title, catalog ID, license | One record for each of the 14 verified public registry sources; this is provenance, not an observation table. |
+
+The reusable geography contract requires 11-digit Illinois tract GEOIDs (`17`), Cook
+County FIPS `031` for included Chicago tracts, valid nonempty geometry, and a declared
+projected CRS for area weighting. Tract-to-community-area weights use polygon
+intersection area, record slivers and crossing tracts, and must sum to one within tolerance;
+centroid-only assignment is prohibited.
+
+The 2019 ACS sequence-based archive is not emitted as record-level Parquet in Task 16.
+Its citation and immutable snapshot inventory are complete, but positional decoding is
+withheld pending a tested template/sequence contract. This limitation does not relabel or
+discard the source bytes.
+
 ## Table inventory
 
 | File | Rows | Observed field counts | Primary key | Foreign keys | Suppression | Status |

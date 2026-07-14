@@ -10,6 +10,10 @@ from pydantic import ValidationError
 
 from chicagohealthmap import __version__
 from chicagohealthmap.config import ProjectPaths
+from chicagohealthmap.external.normalize import (
+    NormalizationError,
+    normalize_all_public,
+)
 from chicagohealthmap.ingest.schemas import SchemaContractError, load_schema_catalog
 from chicagohealthmap.sources.first_party import (
     SOURCE_ID,
@@ -47,12 +51,22 @@ from chicagohealthmap.sources.snapshot import (
     SnapshotExistsError,
     sha256_file,
 )
+from chicagohealthmap.provenance.citations import CitationError, write_citations
+from chicagohealthmap.provenance.lineage import (
+    LineageError,
+    build_project_provenance,
+    verify_project_provenance,
+)
 
 app = typer.Typer(no_args_is_help=True)
 sources_app = typer.Typer(no_args_is_help=True)
 ehr_app = typer.Typer(no_args_is_help=True)
+external_app = typer.Typer(no_args_is_help=True)
+provenance_app = typer.Typer(no_args_is_help=True)
 app.add_typer(sources_app, name="sources")
 app.add_typer(ehr_app, name="ehr")
+app.add_typer(external_app, name="external")
+app.add_typer(provenance_app, name="provenance")
 
 
 @app.callback()
@@ -63,6 +77,66 @@ def main() -> None:
 @app.command()
 def version() -> None:
     typer.echo(f"chicagohealthmap {__version__}")
+
+
+def _require_all(value: bool) -> None:
+    if not value:
+        raise typer.BadParameter("this offline operation requires --all", param_hint="--all")
+
+
+@external_app.command("normalize")
+def normalize_external_command(all_sources: bool = typer.Option(False, "--all")) -> None:
+    """Normalize all verified frozen public snapshots without network access."""
+
+    _require_all(all_sources)
+    try:
+        report = normalize_all_public(ProjectPaths.discover())
+    except (NormalizationError, OSError, ValidationError, yaml.YAMLError) as error:
+        typer.echo(f"Public normalization failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Normalized public tables: {len(report.row_counts)}")
+    typer.echo(f"Normalized public rows: {sum(report.row_counts.values())}")
+
+
+@provenance_app.command("build")
+def build_provenance_command(all_sources: bool = typer.Option(False, "--all")) -> None:
+    """Build complete citations and field-level provenance reports."""
+
+    _require_all(all_sources)
+    try:
+        artifacts = build_project_provenance(ProjectPaths.discover())
+    except (CitationError, LineageError, NormalizationError, OSError, ValidationError) as error:
+        typer.echo(f"Provenance build failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Provenance artifacts: {len(artifacts)}")
+
+
+@provenance_app.command("verify")
+def verify_provenance_command(all_sources: bool = typer.Option(False, "--all")) -> None:
+    """Fail unless public fields, citations, and artifact references are complete."""
+
+    _require_all(all_sources)
+    try:
+        verify_project_provenance(ProjectPaths.discover())
+    except (CitationError, LineageError, NormalizationError, OSError, ValidationError) as error:
+        typer.echo(f"Provenance verification failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo("Provenance verification passed")
+
+
+@sources_app.command("citations")
+def source_citations_command(citation_format: str = typer.Option("bibtex", "--format")) -> None:
+    """Render disclosure-safe citations for all registered source snapshots."""
+
+    if citation_format not in {"bibtex", "csl-json"}:
+        raise typer.BadParameter("must be bibtex or csl-json", param_hint="--format")
+    try:
+        csl_path, bib_path = write_citations(ProjectPaths.discover())
+        selected = bib_path if citation_format == "bibtex" else csl_path
+        typer.echo(selected.read_text(encoding="utf-8"), nl=False)
+    except (CitationError, OSError, ValidationError, yaml.YAMLError) as error:
+        typer.echo(f"Citation rendering failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
 
 
 def _first_party_config(paths: ProjectPaths) -> dict[str, Any]:
