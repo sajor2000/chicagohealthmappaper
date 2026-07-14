@@ -3,7 +3,8 @@
 ## Status and scope
 
 This protocol was frozen on 2026-07-14 before any search in this phase was
-executed. PubMed is the authoritative discovery database. The six exact initial
+executed. The initial search was executed on 2026-07-14 and remains pending
+investigator screening and adjudication. PubMed is the authoritative discovery database. The six exact initial
 queries and their immutable version records are in
 `config/literature_queries.yml`. The search will run from database inception to
 the execution date, with the date, original query, effective query, result
@@ -70,3 +71,49 @@ Conflicts are preserved until adjudication. Duplicate retrieval across queries
 retains every query-to-record link. Scientific claims may advance to the
 evidence matrix only after Paperclip full-text verification or verification
 against an official primary source.
+
+## Initial execution record: 2026-07-14
+
+The six version-1 queries were executed exactly as frozen with the PubMed MCP
+English-language filter and without a PubMed humans filter. Human eligibility
+remains a screening decision so incomplete indexing does not remove relevant
+methods papers. Each result set fit in one actual MCP page requested with a
+maximum of 500 records. Query yields were 328 (`ehr_public_health`), 141
+(`small_area_chronic_disease`), 352 (`urban_life_expectancy`), 337
+(`clinical_network_surveillance`), 49 (`local_resource_planning`), and 26
+(`candidate_conditions`). The combined result set contained 1,178 unique PMIDs.
+
+Bounded metadata retrieval used 24 batches of at most 50 PMIDs. PubMed returned
+metadata for 1,165 PMIDs and identified 13 as unavailable. Their fields remain
+empty; no metadata was inferred. PubMed MCP did not return a database update
+date or raw result-set identifier, so those manifest fields are null rather than
+invented. The dated search manifest retains the exact original and effective
+queries, filter, offsets, PMIDs, timestamps, URLs, and MCP identity.
+
+The screening file is an initial queue, not a completed title/abstract screen.
+Every row is conservatively marked `awaiting_full_text`, with investigator
+review pending; none is treated as included or excluded. This status records
+that no eligibility conclusion has been made, not that full text is known to be
+available. Accordingly, `full_text_required` is `unknown` until title/abstract
+screening establishes whether full-text review is needed. Investigator
+screening must assign final protocol decisions and the
+single controlled exclusion reason required for every exclusion.
+
+Paperclip used the dedicated `chicagohealthmap-evidence` repository. Nine
+separate five-paper PMC searches covered multisystem EHR surveillance,
+small-area EHR measurement, denominator/capture bias, hypertension/diabetes
+comparisons, COPD comparisons, ecological/spatial limitations, life-expectancy
+inequities, prespecification/missingness/estimands, and FQHC/CBO planning.
+Focused maps succeeded for 42 of 45 candidate tasks; three timeouts are retained
+in the failure log. Seven seed claims were committed and marked `[OK]`. The
+remaining corpus is unverified and may not support manuscript claims.
+
+Tavily was not used as evidence. The controller's single retry returned
+`monthly_cap_reached_bonus_eligible`; no purchase, bonus enrollment, sign-up, or
+credential exposure occurred. Direct official-source review is deferred to a
+later update milestone.
+
+Gate 2 remains open pending investigator screening of all 1,178 records,
+full-text expansion for included/background records, comparator and novelty
+adjudication, and acceptance of the evidence matrix. No modeling or novelty
+claim is authorized by this checkpoint.
