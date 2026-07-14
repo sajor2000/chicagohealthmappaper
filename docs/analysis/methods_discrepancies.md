@@ -45,3 +45,9 @@
 
 No resolution is inferred from website text, filenames, or plausible value patterns.
 Gate 3 remains closed because no field position has document-backed semantic evidence.
+
+Task 9 checkpoint (2026-07-14): the strict parser and quality rules were exercised only
+against synthetic, fully verified contracts. The real-snapshot CLI inspected catalog
+evidence counts before source bytes, found 549 unverified positions, read zero source
+rows, wrote no Parquet, and exited nonzero. Consequently Task 9 supplies no new empirical
+count or disposition that could resolve any discrepancy above.

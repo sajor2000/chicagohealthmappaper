@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from chicagohealthmap import __version__
 from chicagohealthmap.config import ProjectPaths
+from chicagohealthmap.ingest.schemas import SchemaContractError, load_schema_catalog
 from chicagohealthmap.sources.first_party import (
     SOURCE_ID,
     SNAPSHOT_SUBDIR,
@@ -32,7 +33,9 @@ from chicagohealthmap.sources.snapshot import (
 
 app = typer.Typer(no_args_is_help=True)
 sources_app = typer.Typer(no_args_is_help=True)
+ehr_app = typer.Typer(no_args_is_help=True)
 app.add_typer(sources_app, name="sources")
+app.add_typer(ehr_app, name="ehr")
 
 
 @app.callback()
@@ -154,6 +157,106 @@ def _print_inventory(inventory: FirstPartyInventory) -> None:
     typer.echo(f"Unexpected files: {len(inventory.unexpected_files)}")
     if inventory.methods_review_files:
         typer.echo("Methods review: " + ", ".join(inventory.methods_review_files))
+
+
+def _ehr_blocker_payload(paths: ProjectPaths, snapshot_date: date) -> dict[str, Any]:
+    """Build a disclosure-safe schema-evidence checkpoint without reading source rows."""
+
+    catalog = load_schema_catalog(paths.root / "config" / "first_party_schemas.yml")
+    fields = [field for table in catalog.tables.values() for field in table.fields]
+    verified = sum(field.evidence_status.value == "verified" for field in fields)
+    usable = sum(table.analysis_usable for table in catalog.tables.values())
+    evidence = {
+        "tables": len(catalog.tables),
+        "field_positions": len(fields),
+        "verified_positions": verified,
+        "unverified_positions": len(fields) - verified,
+        "analysis_usable_tables": usable,
+    }
+    findings: list[dict[str, Any]] = []
+    if evidence["unverified_positions"] or usable != len(catalog.tables):
+        findings.append(
+            {
+                "code": "unverified_schema",
+                "severity": "fatal",
+                "message": "semantic field contracts are not fully evidence-verified",
+                "affected_row_count": 0,
+            }
+        )
+    return {
+        "source_id": SOURCE_ID,
+        "snapshot_id": f"{SOURCE_ID}_{snapshot_date.isoformat()}",
+        "gate_3_status": "closed" if findings else "eligible_for_review",
+        "source_rows_read": 0,
+        "schema_evidence": evidence,
+        "findings": findings,
+    }
+
+
+def _write_ehr_checkpoint(paths: ProjectPaths, payload: dict[str, Any]) -> None:
+    quality_dir = paths.outputs / "quality"
+    quality_dir.mkdir(parents=True, exist_ok=True)
+    (quality_dir / "ehr_quality.json").write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    evidence = payload["schema_evidence"]
+    summary = (
+        "# EHR quality checkpoint\n\n"
+        f"**Gate 3: {str(payload['gate_3_status']).upper()}**\n\n"
+        "No source rows or values were read. This report contains schema-evidence counts only.\n\n"
+        f"- tables: {evidence['tables']}\n"
+        f"- field positions: {evidence['field_positions']}\n"
+        f"- verified positions: {evidence['verified_positions']}\n"
+        f"- unverified positions: {evidence['unverified_positions']}\n"
+        f"- analysis-usable tables: {evidence['analysis_usable_tables']}\n"
+    )
+    (quality_dir / "ehr_quality_summary.md").write_text(summary, encoding="utf-8")
+
+
+def _run_ehr_schema_checkpoint(snapshot_date: str) -> None:
+    paths = ProjectPaths.discover()
+    _, configured_date, _ = _first_party_settings(paths)
+    try:
+        parsed_date = date.fromisoformat(snapshot_date)
+    except ValueError as error:
+        raise typer.BadParameter(
+            "must use ISO YYYY-MM-DD format", param_hint="--snapshot-date"
+        ) from error
+    if snapshot_date != parsed_date.isoformat() or parsed_date != configured_date:
+        raise typer.BadParameter(
+            f"must match configured snapshot date {configured_date.isoformat()}",
+            param_hint="--snapshot-date",
+        )
+    try:
+        payload = _ehr_blocker_payload(paths, parsed_date)
+        _write_ehr_checkpoint(paths, payload)
+    except (OSError, SchemaContractError):
+        typer.echo("EHR schema checkpoint could not be generated", err=True)
+        raise typer.Exit(code=1) from None
+    if payload["gate_3_status"] == "closed":
+        evidence = payload["schema_evidence"]
+        typer.echo(
+            "Gate 3 closed: "
+            f"{evidence['unverified_positions']} unverified field positions across "
+            f"{evidence['tables']} tables; no source rows read and no Parquet written",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    typer.echo("Schema evidence checkpoint is eligible for scientific review")
+
+
+@ehr_app.command("ingest")
+def ehr_ingest_command(snapshot_date: str = typer.Option(...)) -> None:
+    """Stop before EHR ingestion unless every semantic position is verified."""
+
+    _run_ehr_schema_checkpoint(snapshot_date)
+
+
+@ehr_app.command("quality")
+def ehr_quality_command(snapshot_date: str = typer.Option(...)) -> None:
+    """Write a disclosure-safe Gate 3 checkpoint without guessing source semantics."""
+
+    _run_ehr_schema_checkpoint(snapshot_date)
 
 
 @sources_app.command("preserve-first-party")
