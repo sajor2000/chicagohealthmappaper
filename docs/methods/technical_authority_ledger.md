@@ -7,7 +7,7 @@
   was used.
 - **Official fallback:** pandas `read_csv` API documentation,
   <https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html>, accessed
-  2026-07-14, when the page identified itself as pandas 3.0.3. This `/docs/` URL is the
+  2026-07-14, when the page identified itself as pandas 3.0.4. This `/docs/` URL is the
   official current-release location and therefore floats. The attempted exact-version
   path
   `https://pandas.pydata.org/pandas-docs/version/3.0.3/reference/api/pandas.read_csv.html`
