@@ -1,5 +1,27 @@
 # Scientific decision log
 
+## 2026-07-14 — ChicagoHealthMap is the primary spatial and clinical base
+
+The study's base spatial data are the first-party ChicagoHealthMap.com/CAPriCORN
+exports. Every approved case study must begin with the verified ChicagoHealthMap
+geography, time, condition, numerator, denominator, and published measure semantics.
+The master analytic dataset and case-study views must retain the ChicagoHealthMap
+source record, snapshot, geography identifier, and lineage as their primary keys of
+interpretation.
+
+Census ACS, TIGER/Line, CDC PLACES, SVI, Chicago Health Atlas, HRSA, and City of
+Chicago boundaries are secondary layers. They may supply contextual covariates,
+geographic crosswalks, external comparison, equity context, or service-planning
+demonstrations. They may not silently replace the ChicagoHealthMap outcome,
+denominator, geography, or case definition, and a secondary model-based estimate
+must never be relabeled as an observed ChicagoHealthMap measure.
+
+**Decision:** case-study selection, analytic-dataset construction, marimo notebooks,
+tables, figures, and manuscript claims are anchored to ChicagoHealthMap.com data.
+External-source availability does not authorize analysis while Gate 3 is closed; the
+549 positional meanings and suppression/denominator semantics still require
+authoritative confirmation before the first-party base can be made analysis-ready.
+
 ## 2026-07-14 — Census adapters implemented; Gate 4 remains open
 
 Exact ACS group requests and exact 2019/2020/2023/2024 Illinois TIGER tract filenames
