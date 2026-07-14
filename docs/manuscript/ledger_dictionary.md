@@ -54,7 +54,7 @@ and reconciliation against the frozen outputs.
 |---|---|---|---|
 | `number_id` | Stable, nonblank, unique identifier for one reported number. | Free text; recommended prefix `N-`. | Artifact-lineage lead |
 | `artifact_id` | Nonblank identifier of the frozen source artifact. | Free text. | Artifact-lineage lead |
-| `checksum` | Nonblank cryptographic checksum proving artifact identity. | Free text including algorithm, preferably `sha256:<digest>`. | Reproducibility lead |
+| `checksum` | Canonical SHA-256 checksum proving artifact identity and matching the verified S7 artifact with the same `artifact_id`. | Exact `sha256:<64 lowercase hexadecimal characters>`; no whitespace. | Reproducibility lead |
 | `artifact_field` | Nonblank exact field, cell, row key, or structured path containing the raw value. | Free text. | Artifact-lineage lead |
 | `code_version` | Nonblank immutable code revision that produced the artifact. | Commit hash or version identifier. | Reproducibility lead |
 | `population` | Analytic population represented by the value. | Free text matching the frozen manifest/SAP. | Statistical lead |
@@ -70,9 +70,11 @@ and reconciliation against the frozen outputs.
 | `result_status` | Prespecification status for the result. | `prespecified`, `secondary`, `exploratory`, `post_hoc` | Statistical lead |
 | `manuscript_locations` | Every title, abstract, text, table, figure, or supplement location where the number appears. | Delimited free text. | Orchestrator/editor |
 
-Evidence rule: every number row requires nonblank `artifact_id`, `checksum`,
-`artifact_field`, and `code_version`. Values are transcribed only from those
-checksummed, frozen artifacts. The raw value, displayed value, uncertainty,
+Evidence rule: every number row requires nonblank `artifact_id`, canonical
+`checksum`, `artifact_field`, and `code_version`. M1 requires at least one number
+row, and every number artifact/checksum pair must exactly match the verified S7
+inventory. Values are transcribed only from those checksummed, frozen artifacts.
+The raw value, displayed value, uncertainty,
 denominator, analytic dimensions, and every repeated manuscript location must
 reconcile before numerical signoff.
 

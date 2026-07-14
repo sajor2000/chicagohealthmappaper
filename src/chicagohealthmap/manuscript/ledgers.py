@@ -95,6 +95,15 @@ class NumberRecord(LedgerModel):
     result_status: Literal["prespecified", "secondary", "exploratory", "post_hoc"]
     manuscript_locations: str
 
+    @field_validator("checksum")
+    @classmethod
+    def checksum_is_canonical_sha256(cls, value: str) -> str:
+        if re.fullmatch(r"sha256:[0-9a-f]{64}", value) is None:
+            raise ValueError(
+                "checksum must use sha256:<64 lowercase hexadecimal characters>"
+            )
+        return value
+
 
 class AiUseRecord(LedgerModel):
     ai_use_id: str
@@ -140,7 +149,7 @@ class LedgerReport:
     ai_uses: int
     open_critical_issues: int
     open_important_issues: int
-    number_artifact_ids: tuple[str, ...]
+    number_artifacts: tuple[tuple[str, str], ...]
 
 
 _CLAIM_HEADERS = tuple(ClaimRecord.model_fields)
@@ -305,5 +314,7 @@ def verify_ledgers(
             issue.severity == "important" and issue.status == "open"
             for issue in issues
         ),
-        number_artifact_ids=tuple(number.artifact_id.strip() for number in numbers),
+        number_artifacts=tuple(
+            (number.artifact_id.strip(), number.checksum) for number in numbers
+        ),
     )

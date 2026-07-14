@@ -218,7 +218,8 @@ def _validate_s7_artifacts(
             or not artifact_id.strip()
             or artifact_id != artifact_id.strip()
             or not isinstance(raw_path, str)
-            or not raw_path
+            or not raw_path.strip()
+            or raw_path != raw_path.strip()
             or not isinstance(digest, str)
             or _SHA256.fullmatch(digest) is None
         ):
@@ -363,16 +364,30 @@ def _validate_passed_m_gate(
 
     if ledger_report is None:
         raise ManuscriptGateError("M1 requires complete manuscript ledgers")
-    s7_ids = {artifact.artifact_id for artifact in s7_artifacts}
+    s7_by_id = {artifact.artifact_id: artifact for artifact in s7_artifacts}
     for artifact in artifacts:
-        if artifact.artifact_id not in s7_ids:
+        s7_artifact = s7_by_id.get(artifact.artifact_id)
+        if s7_artifact is None:
             raise ManuscriptGateError(
                 f"M1 artifact {artifact.artifact_id} is absent from S7"
             )
-    for artifact_id in ledger_report.number_artifact_ids:
-        if artifact_id not in s7_ids:
+        _, m1_path = _normalized_relative_path(artifact.path, "M1")
+        _, s7_path = _normalized_relative_path(s7_artifact.path, "S7")
+        if m1_path != s7_path or artifact.sha256 != s7_artifact.sha256:
+            raise ManuscriptGateError(
+                f"M1 artifact {artifact.artifact_id} does not match S7 path and digest"
+            )
+    if not ledger_report.number_artifacts:
+        raise ManuscriptGateError("M1 requires at least one number record")
+    for artifact_id, checksum in ledger_report.number_artifacts:
+        s7_artifact = s7_by_id.get(artifact_id)
+        if s7_artifact is None:
             raise ManuscriptGateError(
                 f"number ledger artifact {artifact_id} is absent from S7"
+            )
+        if checksum != f"sha256:{s7_artifact.sha256}":
+            raise ManuscriptGateError(
+                f"number ledger artifact {artifact_id} checksum does not match S7"
             )
     for artifact in artifacts:
         _verify_artifact_file(paths.root, gate, artifact)

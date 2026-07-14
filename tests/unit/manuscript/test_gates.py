@@ -131,6 +131,18 @@ def _write_machine_passable_state(root: Path) -> Path:
         _artifact(root, label, f"m1-{index}", path)
         for index, (label, path) in enumerate(paths.items(), start=1)
     ]
+    control = root / "outputs/manuscript/control"
+    number_columns = list(pd.read_csv(control / "number_ledger.csv").columns)
+    number = {column: "value" for column in number_columns}
+    number.update(
+        {
+            "number_id": "N-001",
+            "artifact_id": artifacts[0]["artifact_id"],
+            "checksum": "sha256:" + artifacts[0]["sha256"],
+            "result_status": "prespecified",
+        }
+    )
+    pd.DataFrame([number]).to_csv(control / "number_ledger.csv", index=False)
     for gate in ("S4", "S5", "S6"):
         _write_gate(root, gate, {"gate": gate, "status": "passed"})
     _write_gate(
@@ -340,6 +352,34 @@ def test_s7_rejects_duplicate_normalized_paths_before_file_access(tmp_project) -
         assert_results_authorized(tmp_project.paths)
 
 
+@pytest.mark.parametrize("raw_path", ["   ", " artifact.txt", "artifact.txt "])
+def test_s7_rejects_blank_or_untrimmed_paths_even_when_file_exists(
+    tmp_project, raw_path: str
+) -> None:
+    source = tmp_project.root / raw_path
+    source.write_text("artifact\n", encoding="utf-8")
+    for gate in ("S4", "S5", "S6"):
+        tmp_project.write_gate(gate, "passed")
+    _write_gate(
+        tmp_project.root,
+        "S7",
+        {
+            "gate": "S7",
+            "status": "passed",
+            "artifacts": [
+                {
+                    "artifact_id": "bad-path",
+                    "path": raw_path,
+                    "sha256": sha256(source.read_bytes()).hexdigest(),
+                }
+            ],
+        },
+    )
+
+    with pytest.raises(ManuscriptGateError, match="S7 requires frozen artifact checksums"):
+        assert_results_authorized(tmp_project.paths)
+
+
 def test_valid_s7_authorizes_results_and_report_is_deterministic(tmp_project) -> None:
     _write_authorized_gates(tmp_project.root)
 
@@ -408,7 +448,10 @@ def test_m1_pass_requires_s7_and_ledger_reconciliation(tmp_project) -> None:
     frame = pd.read_csv(control / "number_ledger.csv", dtype=str)
     row = {column: "value" for column in frame.columns}
     row.update({
-        "number_id": "N-001", "artifact_id": "not-in-s7", "result_status": "prespecified"
+        "number_id": "N-001",
+        "artifact_id": "not-in-s7",
+        "checksum": "sha256:" + "0" * 64,
+        "result_status": "prespecified",
     })
     pd.DataFrame([row]).to_csv(control / "number_ledger.csv", index=False)
 
@@ -425,6 +468,66 @@ def test_m1_artifact_ids_must_all_occur_in_s7_inventory(tmp_project) -> None:
 
     with pytest.raises(ManuscriptGateError, match="M1 artifact not-in-s7 is absent from S7"):
         evaluate_manuscript_gates(tmp_project.paths)
+
+
+def test_m1_artifact_path_and_digest_must_equal_s7_entry(tmp_project) -> None:
+    _write_machine_passable_state(tmp_project.root)
+    replacement = tmp_project.root / "outputs/frozen/replacement.csv"
+    replacement.write_text("replacement\n", encoding="utf-8")
+    path = tmp_project.root / "outputs/manuscript/control/gates/M1.json"
+    payload = json.loads(path.read_text())
+    payload["artifacts"][0]["path"] = "outputs/frozen/replacement.csv"
+    payload["artifacts"][0]["sha256"] = sha256(replacement.read_bytes()).hexdigest()
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(
+        ManuscriptGateError, match="M1 artifact m1-1 does not match S7 path and digest"
+    ):
+        evaluate_manuscript_gates(tmp_project.paths)
+
+
+def test_m1_artifact_digest_must_equal_s7_entry(tmp_project) -> None:
+    _write_machine_passable_state(tmp_project.root)
+    path = tmp_project.root / "outputs/manuscript/control/gates/M1.json"
+    payload = json.loads(path.read_text())
+    payload["artifacts"][0]["sha256"] = "0" * 64
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(
+        ManuscriptGateError, match="M1 artifact m1-1 does not match S7 path and digest"
+    ):
+        evaluate_manuscript_gates(tmp_project.paths)
+
+
+def test_m1_requires_at_least_one_number_record(tmp_project) -> None:
+    _write_machine_passable_state(tmp_project.root)
+    control = tmp_project.root / "outputs/manuscript/control"
+    frame = pd.read_csv(control / "number_ledger.csv")
+    frame.iloc[0:0].to_csv(control / "number_ledger.csv", index=False)
+
+    with pytest.raises(ManuscriptGateError, match="M1 requires at least one number record"):
+        evaluate_manuscript_gates(tmp_project.paths)
+
+
+def test_m1_number_checksum_must_equal_s7_digest(tmp_project) -> None:
+    _write_machine_passable_state(tmp_project.root)
+    control = tmp_project.root / "outputs/manuscript/control"
+    frame = pd.read_csv(control / "number_ledger.csv", dtype=str)
+    frame.loc[0, "checksum"] = "sha256:" + "0" * 64
+    frame.to_csv(control / "number_ledger.csv", index=False)
+
+    with pytest.raises(
+        ManuscriptGateError, match="number ledger artifact m1-1 checksum does not match S7"
+    ):
+        evaluate_manuscript_gates(tmp_project.paths)
+
+
+def test_m1_fully_matching_artifact_and_number_linkage_passes(tmp_project) -> None:
+    _write_machine_passable_state(tmp_project.root)
+
+    report = evaluate_manuscript_gates(tmp_project.paths)
+
+    assert "M1" in report.passed
 
 
 def test_m2_passed_fails_until_task_validator_exists(tmp_project) -> None:

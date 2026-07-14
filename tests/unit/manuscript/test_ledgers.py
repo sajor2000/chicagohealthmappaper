@@ -37,7 +37,7 @@ def _valid_number(**changes: str) -> dict[str, str]:
     number = {
         "number_id": "N-001",
         "artifact_id": "artifact-001",
-        "checksum": "sha256:abc",
+        "checksum": "sha256:" + "0" * 64,
         "artifact_field": "estimate.value",
         "code_version": "abc1234",
         "population": "observed CAPriCORN adults",
@@ -149,7 +149,7 @@ def test_result_claim_requires_matching_number_artifact(
 
 
 @pytest.mark.parametrize(
-    "field", ["artifact_id", "checksum", "artifact_field", "code_version"]
+    "field", ["artifact_id", "artifact_field", "code_version"]
 )
 @pytest.mark.parametrize("blank", ["", "   "])
 def test_number_artifact_lineage_fields_are_required(
@@ -161,6 +161,44 @@ def test_number_artifact_lineage_fields_are_required(
         LedgerError, match=rf"number N-001 requires nonblank {field}"
     ):
         verify_ledgers(control_dir, contracts)
+
+
+@pytest.mark.parametrize(
+    "checksum",
+    [
+        "0" * 64,
+        "sha256:" + "A" * 64,
+        "sha256:abc",
+        "md5:" + "0" * 64,
+        " sha256:" + "0" * 64,
+        "sha256:" + "0" * 64 + " ",
+    ],
+)
+def test_number_checksum_requires_canonical_sha256(
+    control_dir: Path, contracts, checksum: str
+) -> None:
+    _write_record(
+        control_dir, "number_ledger.csv", _valid_number(checksum=checksum)
+    )
+
+    with pytest.raises(
+        LedgerError, match="number_ledger.csv row 1 is invalid"
+    ):
+        verify_ledgers(control_dir, contracts)
+
+
+def test_ledger_report_exposes_immutable_number_checksum_links(
+    control_dir: Path, contracts
+) -> None:
+    _write_record(control_dir, "number_ledger.csv", _valid_number())
+
+    report = verify_ledgers(control_dir, contracts)
+
+    assert report.number_artifacts == (
+        ("artifact-001", "sha256:" + "0" * 64),
+    )
+    with pytest.raises(TypeError):
+        report.number_artifacts[0] = ("other", "sha256:" + "1" * 64)
 
 
 def test_verified_non_result_claim_requires_independent_verifier(
