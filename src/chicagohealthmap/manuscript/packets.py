@@ -219,11 +219,7 @@ def _parse_signed_sap(root: Path, cases: tuple[_SelectedCase, ...]) -> None:
 
 
 def _case_packet(case: _SelectedCase, provisional: bool) -> str:
-    status = (
-        "PROVISIONAL — PENDING S5"
-        if provisional
-        else "SELECTED AT S5 — OUTCOME BLINDED"
-    )
+    status = "PROVISIONAL — PENDING S5" if provisional else "SELECTED AT S5 — OUTCOME BLINDED"
     lines = [
         f"# Case Study {case.order}: {case.display_name}",
         "",
@@ -239,9 +235,7 @@ def _assert_no_pre_s7_leakage(payloads: dict[str, bytes]) -> None:
     for filename in ("case_1.md", "case_2.md"):
         body = payloads[filename].decode("utf-8")
         if _LEAKAGE.search(body) or "## Results" in body:
-            raise ManuscriptPacketError(
-                f"pre-S7 packet contains result leakage: {filename}"
-            )
+            raise ManuscriptPacketError(f"pre-S7 packet contains result leakage: {filename}")
 
 
 def _validate_output_area(root: Path, filenames: tuple[str, ...]) -> Path:

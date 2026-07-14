@@ -29,9 +29,7 @@ def test_skill_package_has_required_resources() -> None:
         "references/chicagohealthmap-profile.md",
     }
 
-    assert required <= {
-        str(path.relative_to(SKILL)) for path in SKILL.rglob("*") if path.is_file()
-    }
+    assert required <= {str(path.relative_to(SKILL)) for path in SKILL.rglob("*") if path.is_file()}
 
 
 def test_skill_package_excludes_generated_python_artifacts() -> None:
@@ -63,9 +61,7 @@ def test_skill_metadata_is_trigger_rich_and_project_neutral() -> None:
 
 
 def test_skill_allows_implicit_global_invocation() -> None:
-    config = yaml.safe_load(
-        (SKILL / "agents/openai.yaml").read_text(encoding="utf-8")
-    )
+    config = yaml.safe_load((SKILL / "agents/openai.yaml").read_text(encoding="utf-8"))
 
     assert config["policy"]["allow_implicit_invocation"] is True
 

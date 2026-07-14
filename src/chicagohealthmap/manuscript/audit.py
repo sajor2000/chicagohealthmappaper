@@ -67,7 +67,10 @@ def _assert_recent_journal_check(control: Path, contracts: ManuscriptContracts) 
     except ValueError as error:
         raise ManuscriptAuditError("submission target date must use YYYY-MM-DD") from error
     age_at_submission = (target - contracts.journal.accessed).days
-    if age_at_submission < 0 or age_at_submission > contracts.journal.revalidate_days_before_submission:
+    if (
+        age_at_submission < 0
+        or age_at_submission > contracts.journal.revalidate_days_before_submission
+    ):
         raise ManuscriptAuditError("official journal audit is not within 30 days of submission")
 
 

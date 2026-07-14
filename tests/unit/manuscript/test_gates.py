@@ -87,25 +87,62 @@ def _empty_ledgers(root: Path) -> Path:
     control.mkdir(parents=True, exist_ok=True)
     headers = {
         "claim_ledger.csv": [
-            "claim_id", "section", "draft_claim", "claim_class",
-            "source_or_artifact_id", "exact_support_location",
-            "population_geography_measure_period_match", "support_strength",
-            "conflict_or_gap", "allowed_wording", "prohibited_inference",
-            "result_status", "owner", "verified_by", "verified_date",
+            "claim_id",
+            "section",
+            "draft_claim",
+            "claim_class",
+            "source_or_artifact_id",
+            "exact_support_location",
+            "population_geography_measure_period_match",
+            "support_strength",
+            "conflict_or_gap",
+            "allowed_wording",
+            "prohibited_inference",
+            "result_status",
+            "owner",
+            "verified_by",
+            "verified_date",
             "final_text_location",
         ],
         "number_ledger.csv": [
-            "number_id", "artifact_id", "checksum", "artifact_field", "code_version",
-            "population", "exclusions", "geography", "time_period", "measure", "unit",
-            "denominator", "raw_value", "display_value", "uncertainty", "result_status",
+            "number_id",
+            "artifact_id",
+            "checksum",
+            "artifact_field",
+            "code_version",
+            "population",
+            "exclusions",
+            "geography",
+            "time_period",
+            "measure",
+            "unit",
+            "denominator",
+            "raw_value",
+            "display_value",
+            "uncertainty",
+            "result_status",
             "manuscript_locations",
         ],
         "ai_use_ledger.csv": [
-            "ai_use_id", "platform", "model", "manufacturer", "start_date", "end_date",
-            "use", "affected_artifact", "human_verifier", "verified_date",
+            "ai_use_id",
+            "platform",
+            "model",
+            "manufacturer",
+            "start_date",
+            "end_date",
+            "use",
+            "affected_artifact",
+            "human_verifier",
+            "verified_date",
         ],
         "issue_ledger.csv": [
-            "issue_id", "severity", "gate", "description", "evidence", "owner", "status",
+            "issue_id",
+            "severity",
+            "gate",
+            "description",
+            "evidence",
+            "owner",
+            "status",
             "resolution",
         ],
     }
@@ -152,8 +189,7 @@ def _write_machine_passable_state(root: Path) -> Path:
             "gate": "S7",
             "status": "passed",
             "artifacts": [
-                {key: item[key] for key in ("artifact_id", "path", "sha256")}
-                for item in artifacts
+                {key: item[key] for key in ("artifact_id", "path", "sha256")} for item in artifacts
             ],
         },
     )
@@ -206,9 +242,7 @@ def test_s7_pass_without_frozen_artifact_checksums_is_invalid(tmp_project) -> No
     for gate in ("S4", "S5", "S6", "S7"):
         tmp_project.write_gate(gate, "passed")
 
-    with pytest.raises(
-        ManuscriptGateError, match="S7 requires frozen artifact checksums"
-    ):
+    with pytest.raises(ManuscriptGateError, match="S7 requires frozen artifact checksums"):
         assert_results_authorized(tmp_project.paths)
 
 
@@ -221,9 +255,7 @@ def test_s7_pass_without_frozen_artifact_checksums_is_invalid(tmp_project) -> No
         ('{"gate":"S5","status":"passed"}', "S4 gate identity mismatch"),
     ],
 )
-def test_gate_records_fail_closed(
-    tmp_project, raw: str, message: str
-) -> None:
+def test_gate_records_fail_closed(tmp_project, raw: str, message: str) -> None:
     gate_path = tmp_project.root / "outputs" / "governance" / "gates" / "S4.json"
     gate_path.parent.mkdir(parents=True)
     gate_path.write_text(raw, encoding="utf-8")
@@ -233,14 +265,10 @@ def test_gate_records_fail_closed(
 
 
 @pytest.mark.parametrize("gate", ["S5", "S6", "S7"])
-def test_passed_scientific_gate_requires_all_predecessors(
-    tmp_project, gate: str
-) -> None:
+def test_passed_scientific_gate_requires_all_predecessors(tmp_project, gate: str) -> None:
     tmp_project.write_gate(gate, "passed")
 
-    with pytest.raises(
-        ManuscriptGateError, match=rf"{gate} cannot pass before"
-    ):
+    with pytest.raises(ManuscriptGateError, match=rf"{gate} cannot pass before"):
         evaluate_manuscript_gates(tmp_project.paths)
 
 
@@ -251,8 +279,10 @@ def test_passed_scientific_gate_requires_all_predecessors(
         ["not-an-object"],
         [{"artifact_id": "a", "path": "a", "sha256": "0" * 64, "extra": "x"}],
         [{"artifact_id": "", "path": "a", "sha256": "0" * 64}],
-        [{"artifact_id": "same", "path": "a", "sha256": "0" * 64},
-         {"artifact_id": "same", "path": "b", "sha256": "0" * 64}],
+        [
+            {"artifact_id": "same", "path": "a", "sha256": "0" * 64},
+            {"artifact_id": "same", "path": "b", "sha256": "0" * 64},
+        ],
     ],
 )
 def test_s7_artifact_inventory_requires_exact_schema_and_unique_nonblank_ids(
@@ -266,16 +296,12 @@ def test_s7_artifact_inventory_requires_exact_schema_and_unique_nonblank_ids(
         {"gate": "S7", "status": "passed", "artifacts": artifacts},
     )
 
-    with pytest.raises(
-        ManuscriptGateError, match="S7 requires frozen artifact checksums"
-    ):
+    with pytest.raises(ManuscriptGateError, match="S7 requires frozen artifact checksums"):
         assert_results_authorized(tmp_project.paths)
 
 
 @pytest.mark.parametrize("relative_path", ["../escape.txt", "/tmp/escape.txt"])
-def test_s7_artifacts_cannot_escape_repository(
-    tmp_project, relative_path: str
-) -> None:
+def test_s7_artifacts_cannot_escape_repository(tmp_project, relative_path: str) -> None:
     for gate in ("S4", "S5", "S6"):
         tmp_project.write_gate(gate, "passed")
     _write_gate(
@@ -284,9 +310,7 @@ def test_s7_artifacts_cannot_escape_repository(
         {
             "gate": "S7",
             "status": "passed",
-            "artifacts": [
-                {"artifact_id": "escape", "path": relative_path, "sha256": "0" * 64}
-            ],
+            "artifacts": [{"artifact_id": "escape", "path": relative_path, "sha256": "0" * 64}],
         },
     )
 
@@ -447,15 +471,19 @@ def test_m1_pass_requires_s7_and_ledger_reconciliation(tmp_project) -> None:
     control = tmp_project.root / "outputs/manuscript/control"
     frame = pd.read_csv(control / "number_ledger.csv", dtype=str)
     row = {column: "value" for column in frame.columns}
-    row.update({
-        "number_id": "N-001",
-        "artifact_id": "not-in-s7",
-        "checksum": "sha256:" + "0" * 64,
-        "result_status": "prespecified",
-    })
+    row.update(
+        {
+            "number_id": "N-001",
+            "artifact_id": "not-in-s7",
+            "checksum": "sha256:" + "0" * 64,
+            "result_status": "prespecified",
+        }
+    )
     pd.DataFrame([row]).to_csv(control / "number_ledger.csv", index=False)
 
-    with pytest.raises(ManuscriptGateError, match="number ledger artifact not-in-s7 is absent from S7"):
+    with pytest.raises(
+        ManuscriptGateError, match="number ledger artifact not-in-s7 is absent from S7"
+    ):
         evaluate_manuscript_gates(tmp_project.paths)
 
 
@@ -609,11 +637,18 @@ def test_cli_fails_for_open_critical_issue(tmp_project, monkeypatch) -> None:
     _write_machine_passable_state(tmp_project.root)
     control = tmp_project.root / "outputs" / "manuscript" / "control"
     pd.DataFrame(
-        [{
-            "issue_id": "I-001", "severity": "critical", "gate": "M5",
-            "description": "Numerical discrepancy", "evidence": "", "owner": "",
-            "status": "open", "resolution": "",
-        }]
+        [
+            {
+                "issue_id": "I-001",
+                "severity": "critical",
+                "gate": "M5",
+                "description": "Numerical discrepancy",
+                "evidence": "",
+                "owner": "",
+                "status": "open",
+                "resolution": "",
+            }
+        ]
     ).to_csv(control / "issue_ledger.csv", index=False)
     monkeypatch.chdir(tmp_project.root)
 
@@ -627,11 +662,18 @@ def test_cli_fails_for_open_important_issue(tmp_project, monkeypatch) -> None:
     _write_machine_passable_state(tmp_project.root)
     control = tmp_project.root / "outputs/manuscript/control"
     pd.DataFrame(
-        [{
-            "issue_id": "I-002", "severity": "important", "gate": "M5",
-            "description": "Traceability discrepancy", "evidence": "", "owner": "",
-            "status": "open", "resolution": "",
-        }]
+        [
+            {
+                "issue_id": "I-002",
+                "severity": "important",
+                "gate": "M5",
+                "description": "Traceability discrepancy",
+                "evidence": "",
+                "owner": "",
+                "status": "open",
+                "resolution": "",
+            }
+        ]
     ).to_csv(control / "issue_ledger.csv", index=False)
     monkeypatch.chdir(tmp_project.root)
 

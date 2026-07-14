@@ -7,7 +7,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / "docs/manuscript/jama_health_forum_style_guide.md"
 SCRIPT = ROOT / "scripts/manuscript/build_jama_style_audit.py"
-REQUIRED_SECTIONS = {"Introduction", "Methods", "Results", "Discussion", "Limitations", "Conclusions"}
+REQUIRED_SECTIONS = {
+    "Introduction",
+    "Methods",
+    "Results",
+    "Discussion",
+    "Limitations",
+    "Conclusions",
+}
 END_MATTER_MARKERS = {
     "References",
     "Data Sharing Statement",

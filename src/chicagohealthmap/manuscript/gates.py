@@ -52,9 +52,7 @@ _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
 _S7_ARTIFACT_FIELDS = frozenset({"artifact_id", "path", "sha256"})
 _M_ARTIFACT_FIELDS = frozenset({"label", "artifact_id", "path", "sha256"})
-_PASSED_FIELDS = frozenset(
-    {"gate", "status", "artifacts", "acceptance", "approval"}
-)
+_PASSED_FIELDS = frozenset({"gate", "status", "artifacts", "acceptance", "approval"})
 _LEDGER_FILES = (
     "claim_ledger.csv",
     "number_ledger.csv",
@@ -140,9 +138,7 @@ def _read_scientific_gates(root: Path) -> tuple[dict[str, str], dict[str, dict[s
             if statuses[predecessor] != "passed"
         )
         if unresolved:
-            raise ManuscriptGateError(
-                f"{gate} cannot pass before {', '.join(unresolved)}"
-            )
+            raise ManuscriptGateError(f"{gate} cannot pass before {', '.join(unresolved)}")
     return statuses, records
 
 
@@ -178,9 +174,7 @@ def _verify_artifact_file(root: Path, gate: str, artifact: _ArtifactEvidence) ->
             f"{gate} artifact checksum mismatch: {artifact.artifact_id}"
         ) from None
     if not resolved.is_file():
-        raise ManuscriptGateError(
-            f"{gate} artifact checksum mismatch: {artifact.artifact_id}"
-        )
+        raise ManuscriptGateError(f"{gate} artifact checksum mismatch: {artifact.artifact_id}")
     hasher = sha256()
     try:
         with resolved.open("rb") as stream:
@@ -191,9 +185,7 @@ def _verify_artifact_file(root: Path, gate: str, artifact: _ArtifactEvidence) ->
             f"{gate} artifact checksum mismatch: {artifact.artifact_id}"
         ) from error
     if hasher.hexdigest() != artifact.sha256:
-        raise ManuscriptGateError(
-            f"{gate} artifact checksum mismatch: {artifact.artifact_id}"
-        )
+        raise ManuscriptGateError(f"{gate} artifact checksum mismatch: {artifact.artifact_id}")
 
 
 def _validate_s7_artifacts(
@@ -279,9 +271,7 @@ def _validate_m_artifacts(
     if canonical_paths is not None and any(
         item.path != canonical_paths[item.label] for item in parsed
     ):
-        raise ManuscriptGateError(
-            f"{gate} artifact path does not match canonical contract"
-        )
+        raise ManuscriptGateError(f"{gate} artifact path does not match canonical contract")
     if len({item.artifact_id for item in parsed}) != len(parsed):
         raise ManuscriptGateError(f"{gate} artifact IDs must be unique")
     if len(set(normalized_paths)) != len(normalized_paths):
@@ -337,9 +327,7 @@ def _validate_passed_m_gate(
     ledger_report: LedgerReport | None,
 ) -> None:
     contract = contracts.gates[gate]
-    resolved = {
-        name for name, status in scientific.items() if status == "passed"
-    } | {
+    resolved = {name for name, status in scientific.items() if status == "passed"} | {
         name for name, status in manuscript_statuses.items() if status == "passed"
     }
     unresolved = tuple(required for required in contract.requires if required not in resolved)
@@ -368,9 +356,7 @@ def _validate_passed_m_gate(
     for artifact in artifacts:
         s7_artifact = s7_by_id.get(artifact.artifact_id)
         if s7_artifact is None:
-            raise ManuscriptGateError(
-                f"M1 artifact {artifact.artifact_id} is absent from S7"
-            )
+            raise ManuscriptGateError(f"M1 artifact {artifact.artifact_id} is absent from S7")
         _, m1_path = _normalized_relative_path(artifact.path, "M1")
         _, s7_path = _normalized_relative_path(s7_artifact.path, "S7")
         if m1_path != s7_path or artifact.sha256 != s7_artifact.sha256:
@@ -382,9 +368,7 @@ def _validate_passed_m_gate(
     for artifact_id, checksum in ledger_report.number_artifacts:
         s7_artifact = s7_by_id.get(artifact_id)
         if s7_artifact is None:
-            raise ManuscriptGateError(
-                f"number ledger artifact {artifact_id} is absent from S7"
-            )
+            raise ManuscriptGateError(f"number ledger artifact {artifact_id} is absent from S7")
         if checksum != f"sha256:{s7_artifact.sha256}":
             raise ManuscriptGateError(
                 f"number ledger artifact {artifact_id} checksum does not match S7"
@@ -397,8 +381,7 @@ def manuscript_ledgers_active(paths: ProjectPaths) -> bool:
     """Return whether any ledger or M1-M7 evidence activates ledger controls."""
     control = paths.root / "outputs" / "manuscript" / "control"
     return any((control / filename).is_file() for filename in _LEDGER_FILES) or any(
-        _manuscript_gate_path(paths.root, gate).is_file()
-        for gate in _MANUSCRIPT_GATES[1:]
+        _manuscript_gate_path(paths.root, gate).is_file() for gate in _MANUSCRIPT_GATES[1:]
     )
 
 
@@ -409,9 +392,7 @@ def verify_active_manuscript_ledgers(
     if not manuscript_ledgers_active(paths):
         return None
     try:
-        return verify_ledgers(
-            paths.root / "outputs" / "manuscript" / "control", contracts
-        )
+        return verify_ledgers(paths.root / "outputs" / "manuscript" / "control", contracts)
     except LedgerError as error:
         raise ManuscriptGateError(str(error)) from error
 
@@ -421,9 +402,7 @@ def assert_results_authorized(paths: ProjectPaths) -> None:
     statuses, records = _read_scientific_gates(paths.root)
     for gate in _RESULT_GATES:
         if statuses[gate] != "passed":
-            raise ManuscriptGateError(
-                f"{gate} must pass before results are authorized"
-            )
+            raise ManuscriptGateError(f"{gate} must pass before results are authorized")
     _validate_s7_artifacts(paths.root, records["S7"])
 
 
@@ -443,23 +422,17 @@ def evaluate_manuscript_gates(paths: ProjectPaths) -> GateReport:
         if record is not None:
             manuscript_records[gate] = record
 
-    resolved = {
-        name for name, status in scientific.items() if status == "passed"
-    } | {
+    resolved = {name for name, status in scientific.items() if status == "passed"} | {
         name for name, status in manuscript_statuses.items() if status == "passed"
     }
     for gate in _MANUSCRIPT_GATES:
         if manuscript_statuses[gate] != "passed":
             continue
         unresolved = tuple(
-            required
-            for required in contracts.gates[gate].requires
-            if required not in resolved
+            required for required in contracts.gates[gate].requires if required not in resolved
         )
         if unresolved:
-            raise ManuscriptGateError(
-                f"{gate} cannot pass before {', '.join(unresolved)}"
-            )
+            raise ManuscriptGateError(f"{gate} cannot pass before {', '.join(unresolved)}")
 
     ledger_report = verify_active_manuscript_ledgers(paths, contracts)
     for gate in _MANUSCRIPT_GATES:

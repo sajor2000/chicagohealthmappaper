@@ -123,9 +123,7 @@ def manuscript_gates_command(
 ) -> None:
     """Report manuscript/scientific gate state and fail on blocked authority."""
     if not check:
-        raise typer.BadParameter(
-            "gate validation requires --check", param_hint="--check"
-        )
+        raise typer.BadParameter("gate validation requires --check", param_hint="--check")
     try:
         paths = ProjectPaths.discover()
         report = evaluate_manuscript_gates(paths)
@@ -147,9 +145,7 @@ def manuscript_gates_command(
 
     typer.echo(json.dumps(asdict(report), indent=2, sort_keys=True))
     if "M0" not in report.passed or "M1" not in report.passed:
-        typer.echo(
-            "Manuscript gates failed: required authority remains blocked", err=True
-        )
+        typer.echo("Manuscript gates failed: required authority remains blocked", err=True)
         raise typer.Exit(code=1)
 
 
@@ -159,9 +155,7 @@ def manuscript_packets_command(
 ) -> None:
     """Build deterministic pre-result outline and case packets."""
     if not build:
-        raise typer.BadParameter(
-            "packet generation requires --build", param_hint="--build"
-        )
+        raise typer.BadParameter("packet generation requires --build", param_hint="--build")
     try:
         created = build_control_packets(ProjectPaths.discover())
     except (
@@ -201,9 +195,7 @@ def manuscript_audit_command(
 ) -> None:
     """Audit manuscript-control artifacts without authorizing results."""
     if not control:
-        raise typer.BadParameter(
-            "control audit requires --control", param_hint="--control"
-        )
+        raise typer.BadParameter("control audit requires --control", param_hint="--control")
     try:
         report = audit_manuscript_control(ProjectPaths.discover())
     except (

@@ -80,9 +80,7 @@ def test_case_packets_are_mirrored_and_provisional_before_s5(tmp_project) -> Non
     bodies = [path.read_text(encoding="utf-8") for path in case_paths]
     headings = [line for line in bodies[0].splitlines() if line.startswith("## ")]
     assert headings == [f"## {heading}" for heading in CASE_HEADINGS]
-    assert headings == [
-        line for line in bodies[1].splitlines() if line.startswith("## ")
-    ]
+    assert headings == [line for line in bodies[1].splitlines() if line.startswith("## ")]
     assert all("PROVISIONAL — PENDING S5" in body for body in bodies)
     assert "Cardiometabolic hypertension and diabetes" in bodies[0]
     assert "Respiratory COPD" in bodies[1]
@@ -130,9 +128,7 @@ def test_s5_rejects_malformed_selection_before_writing(tmp_project) -> None:
     assert not (tmp_project.root / "outputs" / "manuscript" / "control").exists()
 
 
-def test_s5_rejects_selection_record_under_symlinked_parent(
-    tmp_project, tmp_path: Path
-) -> None:
+def test_s5_rejects_selection_record_under_symlinked_parent(tmp_project, tmp_path: Path) -> None:
     _approve_s5(tmp_project)
     outside = tmp_path / "outside"
     outside.mkdir()
@@ -186,9 +182,7 @@ def test_s5_rejects_unsigned_or_changed_sap(tmp_project) -> None:
         "Candidate estimate 0.01",
     ],
 )
-def test_pre_s7_rejects_suggestive_selected_case_names(
-    tmp_project, display_name: str
-) -> None:
+def test_pre_s7_rejects_suggestive_selected_case_names(tmp_project, display_name: str) -> None:
     _approve_s5(
         tmp_project,
         cases=[
@@ -259,12 +253,8 @@ def test_packet_writer_rejects_symlink_destination(tmp_project, tmp_path) -> Non
 
 def test_human_templates_freeze_budgets_displays_and_language(contracts) -> None:
     root = Path(__file__).resolve().parents[3]
-    outline = (root / "docs" / "manuscript" / "outline.md").read_text(
-        encoding="utf-8"
-    )
-    template = (root / "docs" / "manuscript" / "case_study_template.md").read_text(
-        encoding="utf-8"
-    )
+    outline = (root / "docs" / "manuscript" / "outline.md").read_text(encoding="utf-8")
+    template = (root / "docs" / "manuscript" / "case_study_template.md").read_text(encoding="utf-8")
     lexicon = (root / "docs" / "manuscript" / "claim_language_lexicon.md").read_text(
         encoding="utf-8"
     )
@@ -287,9 +277,7 @@ def test_human_templates_freeze_budgets_displays_and_language(contracts) -> None
 
 def test_outline_reconciles_section_envelopes_with_word_reserve(contracts) -> None:
     root = Path(__file__).resolve().parents[3]
-    outline = (root / "docs" / "manuscript" / "outline.md").read_text(
-        encoding="utf-8"
-    )
+    outline = (root / "docs" / "manuscript" / "outline.md").read_text(encoding="utf-8")
 
     assert "planning envelopes" in outline
     assert "must be edited to <=2900 words" in outline

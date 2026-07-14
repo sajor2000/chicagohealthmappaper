@@ -35,31 +35,69 @@ class _ImmutableMapping(Mapping[_Key, _Value]):
 
 
 _APPROVED_PROHIBITED_VERBS = (
-    "cause", "caused", "causes", "drive", "drives", "drove", "effect", "effects",
-    "impact", "impacts", "impacted", "improve", "improves", "improved", "lead",
-    "leads", "led", "prevent", "prevents", "prevented", "reduce", "reduces", "reduced",
+    "cause",
+    "caused",
+    "causes",
+    "drive",
+    "drives",
+    "drove",
+    "effect",
+    "effects",
+    "impact",
+    "impacts",
+    "impacted",
+    "improve",
+    "improves",
+    "improved",
+    "lead",
+    "leads",
+    "led",
+    "prevent",
+    "prevents",
+    "prevented",
+    "reduce",
+    "reduces",
+    "reduced",
 )
 _APPROVED_UNSUPPORTED_SUPERLATIVES = (
-    "actionable", "comprehensive", "first", "novel", "representative", "robust",
-    "scalable", "unique", "validated",
+    "actionable",
+    "comprehensive",
+    "first",
+    "novel",
+    "representative",
+    "robust",
+    "scalable",
+    "unique",
+    "validated",
 )
 _APPROVED_AGENTS = {
     "orchestrator_editor": {
         "responsibility": (
-            "Own outline", "assignments", "budgets", "integration", "issue log", "and gates",
+            "Own outline",
+            "assignments",
+            "budgets",
+            "integration",
+            "issue log",
+            "and gates",
         ),
         "permitted_inputs": (
-            "contracts", "gate reports", "ledgers", "authorized section packets",
+            "contracts",
+            "gate reports",
+            "ledgers",
+            "authorized section packets",
         ),
         "permitted_outputs": ("integrated control packet", "issue entries"),
         "prohibited_actions": (
-            "Invent results", "silently resolve scientific conflicts",
+            "Invent results",
+            "silently resolve scientific conflicts",
         ),
         "human_approval_required": ("Scientific conflicts", "final integration"),
     },
     "artifact_lineage_agent": {
         "responsibility": (
-            "Map every number and variable to frozen sources", "transformations", "and outputs",
+            "Map every number and variable to frozen sources",
+            "transformations",
+            "and outputs",
         ),
         "permitted_inputs": ("study manifest", "frozen outputs", "provenance reports"),
         "permitted_outputs": ("number ledger", "lineage findings"),
@@ -68,7 +106,8 @@ _APPROVED_AGENTS = {
     },
     "methods_reporting_agent": {
         "responsibility": (
-            "Draft from the signed SAP and maintain reporting", "ethics",
+            "Draft from the signed SAP and maintain reporting",
+            "ethics",
             "and sharing crosswalks",
         ),
         "permitted_inputs": ("signed SAP", "source contracts", "reporting rules"),
@@ -90,7 +129,10 @@ _APPROVED_AGENTS = {
         "permitted_inputs": ("S5 decision", "S7-approved case artifacts"),
         "permitted_outputs": ("case 1 packet",),
         "prohibited_actions": (
-            "Change estimands", "outcomes", "candidate", "or multiplicity",
+            "Change estimands",
+            "outcomes",
+            "candidate",
+            "or multiplicity",
         ),
         "human_approval_required": ("Case conflict",),
     },
@@ -99,50 +141,65 @@ _APPROVED_AGENTS = {
         "permitted_inputs": ("S5 decision", "S7-approved case artifacts"),
         "permitted_outputs": ("case 2 packet",),
         "prohibited_actions": (
-            "Change estimands", "outcomes", "candidate", "or multiplicity",
+            "Change estimands",
+            "outcomes",
+            "candidate",
+            "or multiplicity",
         ),
         "human_approval_required": ("Case conflict",),
     },
     "evidence_claims_agent": {
         "responsibility": (
-            "Verify sources and maintain claim support", "conflicts", "gaps",
+            "Verify sources and maintain claim support",
+            "conflicts",
+            "gaps",
             "and language bounds",
         ),
         "permitted_inputs": (
-            "evidence matrix", "Paperclip repository", "official primary sources",
+            "evidence matrix",
+            "Paperclip repository",
+            "official primary sources",
         ),
         "permitted_outputs": ("claim ledger", "citation findings"),
         "prohibited_actions": (
-            "Use abstracts alone for material claims", "generate references from memory",
+            "Use abstracts alone for material claims",
+            "generate references from memory",
         ),
         "human_approval_required": ("Conflicting evidence", "novelty language"),
     },
     "discussion_policy_agent": {
-        "responsibility": (
-            "Interpret within evidence bounds and synthesize the selected cases",
-        ),
+        "responsibility": ("Interpret within evidence bounds and synthesize the selected cases",),
         "permitted_inputs": ("verified claims", "S7-approved results packets"),
         "permitted_outputs": ("discussion packet",),
         "prohibited_actions": (
-            "Claim implementation benefit", "need", "allocation", "access", "or outcomes",
+            "Claim implementation benefit",
+            "need",
+            "allocation",
+            "access",
+            "or outcomes",
         ),
         "human_approval_required": ("Policy interpretation",),
     },
     "statistical_qa_agent": {
         "responsibility": (
-            "Independently verify estimates", "denominators", "intervals", "diagnostics",
+            "Independently verify estimates",
+            "denominators",
+            "intervals",
+            "diagnostics",
             "and reconciliation",
         ),
         "permitted_inputs": ("frozen artifacts", "SAP", "code", "number ledger"),
         "permitted_outputs": ("numerical review report",),
-        "prohibited_actions": (
-            "Strengthen narrative by changing scientific content",
-        ),
+        "prohibited_actions": ("Strengthen narrative by changing scientific content",),
         "human_approval_required": ("Unresolved numerical discrepancy",),
     },
     "jama_style_qa_agent": {
         "responsibility": (
-            "Enforce live journal rules", "reporting", "files", "disclosures", "and voice",
+            "Enforce live journal rules",
+            "reporting",
+            "files",
+            "disclosures",
+            "and voice",
         ),
         "permitted_inputs": ("official rules", "draft package", "ledgers", "checklists"),
         "permitted_outputs": ("compliance audit",),
@@ -154,25 +211,31 @@ _APPROVED_GATES = {
     "M0": {
         "requires": (),
         "artifacts": (
-            "journal contract", "style contract", "agent contract", "gate contract",
+            "journal contract",
+            "style contract",
+            "agent contract",
+            "gate contract",
         ),
         "acceptance": ("Contracts validate and the journal audit is dated",),
     },
     "M1": {
         "requires": ("S4", "S5", "S6", "S7"),
         "artifacts": (
-            "analytic dataset", "study manifest", "frozen outputs", "checksums",
+            "analytic dataset",
+            "study manifest",
+            "frozen outputs",
+            "checksums",
         ),
         "acceptance": ("Every primary number has a frozen artifact ID",),
     },
     "M2": {
         "requires": ("S4",),
         "artifacts": (
-            "evidence matrix", "Paperclip claim repository", "novelty update search",
+            "evidence matrix",
+            "Paperclip claim repository",
+            "novelty update search",
         ),
-        "acceptance": (
-            "Every material non-result claim is verified or labeled a gap",
-        ),
+        "acceptance": ("Every material non-result claim is verified or labeled a gap",),
     },
     "M3": {
         "requires": ("M0", "M1", "M2"),
@@ -182,23 +245,28 @@ _APPROVED_GATES = {
     "M4": {
         "requires": ("M3",),
         "artifacts": (
-            "section packets", "number ledger", "claim ledger", "deviation log",
+            "section packets",
+            "number ledger",
+            "claim ledger",
+            "deviation log",
         ),
         "acceptance": ("Integrated draft has no duplicated or inconsistent claim",),
     },
     "M5": {
         "requires": ("M4", "S7", "S8"),
         "artifacts": (
-            "numerical review", "traceability review", "privacy and equity review",
+            "numerical review",
+            "traceability review",
+            "privacy and equity review",
         ),
-        "acceptance": (
-            "Independent QA has no unresolved critical or important issue",
-        ),
+        "acceptance": ("Independent QA has no unresolved critical or important issue",),
     },
     "M6": {
         "requires": ("M5",),
         "artifacts": (
-            "live journal recheck", "reporting matrices", "disclosure package",
+            "live journal recheck",
+            "reporting matrices",
+            "disclosure package",
         ),
         "acceptance": ("Submission package passes the complete JAMA audit",),
     },
@@ -230,9 +298,7 @@ class JournalContract(StrictModel):
 
 
 class StyleContract(StrictModel):
-    required_measure_phrase: Literal[
-        "EHR-diagnosed proportion among observed CAPriCORN adults"
-    ]
+    required_measure_phrase: Literal["EHR-diagnosed proportion among observed CAPriCORN adults"]
     paragraph_pattern: Literal["finding -> boundary -> implication"]
     prohibited_observational_verbs: tuple[str, ...]
     unsupported_superlatives: tuple[str, ...]
@@ -278,9 +344,7 @@ class ManuscriptContracts(StrictModel):
 
     @field_validator("agents")
     @classmethod
-    def require_approved_agents(
-        cls, value: Mapping[str, AgentRole]
-    ) -> Mapping[str, AgentRole]:
+    def require_approved_agents(cls, value: Mapping[str, AgentRole]) -> Mapping[str, AgentRole]:
         actual = {
             name: {
                 "responsibility": role.responsibility,
@@ -313,13 +377,9 @@ class ManuscriptContracts(StrictModel):
         return _ImmutableMapping(value)
 
     @field_serializer("agents")
-    def serialize_agents(
-        self, value: Mapping[str, AgentRole]
-    ) -> dict[str, AgentRole]:
+    def serialize_agents(self, value: Mapping[str, AgentRole]) -> dict[str, AgentRole]:
         return dict(value)
 
     @field_serializer("gates")
-    def serialize_gates(
-        self, value: Mapping[str, GateContract]
-    ) -> dict[str, GateContract]:
+    def serialize_gates(self, value: Mapping[str, GateContract]) -> dict[str, GateContract]:
         return dict(value)

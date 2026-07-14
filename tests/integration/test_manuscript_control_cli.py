@@ -6,9 +6,7 @@ from typer.testing import CliRunner
 from chicagohealthmap.cli import app
 
 
-def test_control_plane_initializes_and_fails_closed_before_s7(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_control_plane_initializes_and_fails_closed_before_s7(tmp_path: Path, monkeypatch) -> None:
     root = Path(__file__).resolve().parents[2]
     (tmp_path / "config").mkdir()
     (tmp_path / "docs").mkdir()
@@ -38,9 +36,7 @@ def test_control_plane_initializes_and_fails_closed_before_s7(
         methods_handoff.output
     )
 
-    results_handoff = runner.invoke(
-        app, ["manuscript", "handoff", "--role", "results_agent"]
-    )
+    results_handoff = runner.invoke(app, ["manuscript", "handoff", "--role", "results_agent"])
     assert results_handoff.exit_code == 1
     assert "requires S7" in results_handoff.output
 

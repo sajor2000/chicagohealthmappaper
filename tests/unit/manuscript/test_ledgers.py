@@ -132,9 +132,7 @@ def test_result_claim_requires_frozen_artifact(
         verify_ledgers(control_dir, contracts)
 
 
-def test_result_claim_requires_matching_number_artifact(
-    control_dir: Path, contracts
-) -> None:
+def test_result_claim_requires_matching_number_artifact(control_dir: Path, contracts) -> None:
     _write_record(control_dir, "claim_ledger.csv", _valid_claim())
     _write_record(
         control_dir,
@@ -142,24 +140,18 @@ def test_result_claim_requires_matching_number_artifact(
         _valid_number(artifact_id="different-artifact"),
     )
 
-    with pytest.raises(
-        LedgerError, match="result claim R-001 has no matching number artifact"
-    ):
+    with pytest.raises(LedgerError, match="result claim R-001 has no matching number artifact"):
         verify_ledgers(control_dir, contracts)
 
 
-@pytest.mark.parametrize(
-    "field", ["artifact_id", "artifact_field", "code_version"]
-)
+@pytest.mark.parametrize("field", ["artifact_id", "artifact_field", "code_version"])
 @pytest.mark.parametrize("blank", ["", "   "])
 def test_number_artifact_lineage_fields_are_required(
     control_dir: Path, contracts, field: str, blank: str
 ) -> None:
     _write_record(control_dir, "number_ledger.csv", _valid_number(**{field: blank}))
 
-    with pytest.raises(
-        LedgerError, match=rf"number N-001 requires nonblank {field}"
-    ):
+    with pytest.raises(LedgerError, match=rf"number N-001 requires nonblank {field}"):
         verify_ledgers(control_dir, contracts)
 
 
@@ -177,13 +169,9 @@ def test_number_artifact_lineage_fields_are_required(
 def test_number_checksum_requires_canonical_sha256(
     control_dir: Path, contracts, checksum: str
 ) -> None:
-    _write_record(
-        control_dir, "number_ledger.csv", _valid_number(checksum=checksum)
-    )
+    _write_record(control_dir, "number_ledger.csv", _valid_number(checksum=checksum))
 
-    with pytest.raises(
-        LedgerError, match="number_ledger.csv row 1 is invalid"
-    ):
+    with pytest.raises(LedgerError, match="number_ledger.csv row 1 is invalid"):
         verify_ledgers(control_dir, contracts)
 
 
@@ -194,9 +182,7 @@ def test_ledger_report_exposes_immutable_number_checksum_links(
 
     report = verify_ledgers(control_dir, contracts)
 
-    assert report.number_artifacts == (
-        ("artifact-001", "sha256:" + "0" * 64),
-    )
+    assert report.number_artifacts == (("artifact-001", "sha256:" + "0" * 64),)
     with pytest.raises(TypeError):
         report.number_artifacts[0] = ("other", "sha256:" + "1" * 64)
 
@@ -216,15 +202,11 @@ def test_verified_non_result_claim_requires_independent_verifier(
         ),
     )
 
-    with pytest.raises(
-        LedgerError, match="verified claim M-001 lacks an independent verifier"
-    ):
+    with pytest.raises(LedgerError, match="verified claim M-001 lacks an independent verifier"):
         verify_ledgers(control_dir, contracts)
 
 
-def test_verified_non_result_claim_requires_verification_date(
-    control_dir: Path, contracts
-) -> None:
+def test_verified_non_result_claim_requires_verification_date(control_dir: Path, contracts) -> None:
     _write_record(
         control_dir,
         "claim_ledger.csv",
@@ -239,15 +221,11 @@ def test_verified_non_result_claim_requires_verification_date(
         ),
     )
 
-    with pytest.raises(
-        LedgerError, match="verified claim M-001 lacks a verification date"
-    ):
+    with pytest.raises(LedgerError, match="verified claim M-001 lacks a verification date"):
         verify_ledgers(control_dir, contracts)
 
 
-def test_verified_non_result_claim_rejects_self_verification(
-    control_dir: Path, contracts
-) -> None:
+def test_verified_non_result_claim_rejects_self_verification(control_dir: Path, contracts) -> None:
     _write_record(
         control_dir,
         "claim_ledger.csv",
@@ -262,15 +240,11 @@ def test_verified_non_result_claim_rejects_self_verification(
         ),
     )
 
-    with pytest.raises(
-        LedgerError, match="verified claim M-001 cannot be self-verified"
-    ):
+    with pytest.raises(LedgerError, match="verified claim M-001 cannot be self-verified"):
         verify_ledgers(control_dir, contracts)
 
 
-def test_verified_non_result_claim_requires_owner(
-    control_dir: Path, contracts
-) -> None:
+def test_verified_non_result_claim_requires_owner(control_dir: Path, contracts) -> None:
     _write_record(
         control_dir,
         "claim_ledger.csv",
@@ -423,9 +397,7 @@ def test_ledger_ids_must_not_be_blank(
 
 
 @pytest.mark.parametrize("mutation", ["missing", "extra", "reordered"])
-def test_headers_must_match_exact_schema(
-    control_dir: Path, contracts, mutation: str
-) -> None:
+def test_headers_must_match_exact_schema(control_dir: Path, contracts, mutation: str) -> None:
     path = control_dir / "claim_ledger.csv"
     frame = pd.read_csv(path)
     if mutation == "missing":
@@ -517,9 +489,7 @@ def test_ai_use_date_range_must_be_ordered(control_dir: Path, contracts) -> None
 def test_unicode_decode_error_is_normalized(control_dir: Path, contracts) -> None:
     (control_dir / "issue_ledger.csv").write_bytes(b"issue_id,description\n\xff\n")
 
-    with pytest.raises(
-        LedgerError, match="issue_ledger.csv is not a readable ledger"
-    ):
+    with pytest.raises(LedgerError, match="issue_ledger.csv is not a readable ledger"):
         verify_ledgers(control_dir, contracts)
 
 

@@ -68,9 +68,15 @@ def test_repository_contracts_freeze_approved_limits() -> None:
         "EHR-diagnosed proportion among observed CAPriCORN adults"
     )
     assert set(contracts.agents) == {
-        "orchestrator_editor", "artifact_lineage_agent", "methods_reporting_agent",
-        "results_agent", "case_study_1_agent", "case_study_2_agent",
-        "evidence_claims_agent", "discussion_policy_agent", "statistical_qa_agent",
+        "orchestrator_editor",
+        "artifact_lineage_agent",
+        "methods_reporting_agent",
+        "results_agent",
+        "case_study_1_agent",
+        "case_study_2_agent",
+        "evidence_claims_agent",
+        "discussion_policy_agent",
+        "statistical_qa_agent",
         "jama_style_qa_agent",
     }
     assert contracts.gates["M1"].requires == ("S4", "S5", "S6", "S7")
@@ -87,7 +93,17 @@ def test_journal_contract_rejects_unknown_fields() -> None:
                 "key_points_words": 100,
                 "max_main_displays": 5,
                 "reference_range": [50, 75],
-                "abstract_headings": ["Importance", "Objective", "Design", "Setting", "Participants", "Exposures", "Main Outcomes and Measures", "Results", "Conclusions and Relevance"],
+                "abstract_headings": [
+                    "Importance",
+                    "Objective",
+                    "Design",
+                    "Setting",
+                    "Participants",
+                    "Exposures",
+                    "Main Outcomes and Measures",
+                    "Results",
+                    "Conclusions and Relevance",
+                ],
                 "key_point_headings": ["Question", "Findings", "Meaning"],
                 "official_url": "https://jamanetwork.com/journals/jama-health-forum/pages/instructions-for-authors",
                 "accessed": "2026-07-14",
@@ -153,9 +169,7 @@ def test_contracts_model_dump_json_mode_is_warning_free() -> None:
         warnings.simplefilter("error")
         dumped = contracts.model_dump(mode="json")
 
-    assert dumped["agents"]["results_agent"]["permitted_outputs"] == [
-        "results packet"
-    ]
+    assert dumped["agents"]["results_agent"]["permitted_outputs"] == ["results packet"]
     assert dumped["gates"]["M1"]["requires"] == ["S4", "S5", "S6", "S7"]
 
 
