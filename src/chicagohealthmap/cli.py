@@ -26,6 +26,11 @@ from chicagohealthmap.sources.first_party import (
 )
 from chicagohealthmap.sources.http import AcquisitionError, HttpAcquirer
 from chicagohealthmap.sources.adapters.census import CensusAcsAdapter, CensusTigerAdapter
+from chicagohealthmap.sources.adapters.socrata import (
+    SocrataAdapter,
+    SocrataResponseError,
+    verify_frozen_socrata_snapshot,
+)
 from chicagohealthmap.sources.models import SnapshotManifest, SourceSpec, Transport
 from chicagohealthmap.sources.registry import (
     export_acquisition_matrix_bytes,
@@ -397,6 +402,12 @@ def _census_adapter(source):
     return None
 
 
+def _socrata_adapter(source):
+    if source.transport == "socrata":
+        return SocrataAdapter()
+    return None
+
+
 @sources_app.command("fetch")
 def fetch_sources_command(
     all_sources: bool = typer.Option(False, "--all"),
@@ -423,10 +434,16 @@ def fetch_sources_command(
 
     for source in selected:
         census_adapter = _census_adapter(source)
+        socrata_adapter = _socrata_adapter(source)
         acquirer = HttpAcquirer(
             expected_content_types=_expected_content_types(str(source.endpoint_url))
         )
-        plan = census_adapter.plan(source) if census_adapter is not None else acquirer.plan(source)
+        if census_adapter is not None:
+            plan = census_adapter.plan(source)
+        elif socrata_adapter is not None:
+            plan = socrata_adapter.plan(source)
+        else:
+            plan = acquirer.plan(source)
         if dry_run:
             typer.echo(json.dumps(plan.model_dump(mode="json"), sort_keys=True))
             continue
@@ -436,6 +453,24 @@ def fetch_sources_command(
                 err=True,
             )
             raise typer.Exit(code=1)
+        if socrata_adapter is not None:
+            if parsed_date.isoformat() != "2026-07-13":
+                typer.echo(
+                    "Socrata live fetch is disabled; use the verified frozen 2026-07-13 snapshot",
+                    err=True,
+                )
+                raise typer.Exit(code=1)
+            try:
+                frozen = verify_frozen_socrata_snapshot(paths.root, source)
+            except (SocrataResponseError, OSError, ValidationError):
+                typer.echo(f"Frozen Socrata verification failed for {source.source_id}", err=True)
+                raise typer.Exit(code=1) from None
+            typer.echo(
+                f"Reused verified frozen {source.source_id} snapshot {frozen.snapshot_date}: "
+                f"{frozen.file_count} file(s), {frozen.row_count} row(s); "
+                "no live download performed"
+            )
+            continue
         try:
             with SnapshotWriter(paths, _public_source_spec(source), parsed_date) as writer:
                 manifest = acquirer.fetch(source, writer)

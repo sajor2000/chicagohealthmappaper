@@ -1,5 +1,36 @@
 # Technical authority ledger
 
+## 2026-07-14 — Socrata SODA paging, counting, and application-token handling
+
+- **Ref MCP result:** Ref was queried for official Socrata SODA documentation covering
+  `/api/views/<id>`, `$limit`, `$offset`, `$order`, `count(*)`, and `X-App-Token`. It returned
+  only the `socrata/socrata-py` repository's library-output-schema pages, which do not define
+  the consumer API contract used here. The result was therefore insufficient and was not used
+  as authority.
+- **Official fallback:** Socrata's [Paging through Data](https://dev.socrata.com/docs/paging.html),
+  [LIMIT clause](https://dev.socrata.com/docs/queries/limit.html),
+  [`count(...)`](https://dev.socrata.com/docs/functions/count), and
+  [consumer API introduction](https://dev.socrata.com/consumers/getting-started) were accessed
+  2026-07-14. These are floating official Tyler/Socrata pages rather than a numbered release.
+  They document `$limit`/`$offset` paging, the need for explicit `$order` to keep pages stable,
+  the 50,000-row SODA 2.0 page maximum, count aggregation, and lower anonymous rate limits with
+  an optional application token.
+- **Installed runtime:** HTTPX 0.28.1. The adapter uses the already-reviewed bounded HTTPX
+  transport conventions and disables redirects on every injected or internally created client
+  request.
+- **Decision supported:** fetch and validate `/api/views/<id>` before rows; require the exact
+  registered ID, title, selected schema, primary key, update timestamp, license, department,
+  and geometry type; issue a separate filtered `count(*) AS count`; fetch pages with
+  `$limit=50000`, offsets `0, 50000, ...`, and the registered primary-key order; require the
+  count to equal both fetched rows and unique keys. `SOCRATA_APP_TOKEN`, when present, is sent
+  only as `X-App-Token` at runtime and is absent from plans, requests manifests, exceptions, and
+  snapshot bytes.
+- **Affected code:** `config/source_registry.yml`,
+  `src/chicagohealthmap/sources/adapters/socrata.py`, `src/chicagohealthmap/cli.py`,
+  `tests/unit/sources/adapters/test_socrata.py`,
+  `tests/integration/sources/test_socrata_snapshot.py`, and
+  `tests/integration/sources/test_acquisition_cli.py`.
+
 ## 2026-07-14 — bounded HTTP acquisition and retry behavior
 
 - **Ref MCP result:** one combined HTTPX/Tenacity documentation search returned official HTTPX

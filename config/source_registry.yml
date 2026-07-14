@@ -288,7 +288,11 @@ sources:
     request:
       method: GET
       url: https://data.cdc.gov/resource/yjkw-uj5s.csv
-      parameters: {$limit: "100000", $where: "stateabbr='IL'"}
+      parameters:
+        $select: stateabbr,statedesc,countyname,countyfips,tractfips,totalpopulation,totalpop18plus,bphigh_crudeprev,bphigh_crude95ci,diabetes_crudeprev,diabetes_crude95ci,copd_crudeprev,copd_crude95ci
+        $where: "stateabbr='IL' AND countyfips='17031'"
+        $order: tractfips ASC
+        $limit: "50000"
     fallback:
       policy: Retain the frozen 2025-release Illinois extract and Socrata metadata byte-for-byte.
       status: frozen_snapshot_available
@@ -389,7 +393,10 @@ sources:
     request:
       method: GET
       url: https://data.cityofchicago.org/resource/igwz-8jzy.geojson
-      parameters: {$limit: "5000"}
+      parameters:
+        $select: the_geom,area_numbe,community,area_num_1,shape_area,shape_len
+        $order: area_numbe ASC
+        $limit: "50000"
     fallback:
       policy: Retain the frozen official GeoJSON and Socrata view metadata.
       status: frozen_snapshot_available

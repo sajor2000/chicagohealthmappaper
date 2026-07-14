@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 
 from chicagohealthmap.cli import app
 from chicagohealthmap.sources.snapshot import SnapshotWriter
+from chicagohealthmap.sources.adapters.socrata import FrozenSocrataSnapshot
 
 
 ROOT = Path(__file__).parents[3]
@@ -88,6 +89,55 @@ def test_census_dry_run_uses_exact_adapter_contract_and_live_fetch_is_disabled(
     assert live.output == (
         "Census live fetch is disabled; verify and reuse the frozen 2026-07-13 snapshot\n"
     )
+    assert not list((project / "sources").glob("**/.staging/*"))
+
+
+def test_socrata_dry_run_uses_adapter_and_non_dry_only_reuses_verified_frozen_snapshot(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    def verified(root: Path, source) -> FrozenSocrataSnapshot:
+        calls.append(source.source_id)
+        return FrozenSocrataSnapshot(source.source_id, "2026-07-13", 2, 77)
+
+    monkeypatch.setattr("chicagohealthmap.cli.verify_frozen_socrata_snapshot", verified)
+    runner = CliRunner()
+    dry_run = runner.invoke(
+        app,
+        [
+            "sources",
+            "fetch",
+            "--source",
+            "chicago_community_areas_current",
+            "--snapshot-date",
+            "2026-07-13",
+            "--dry-run",
+        ],
+    )
+    reuse = runner.invoke(
+        app,
+        [
+            "sources",
+            "fetch",
+            "--source",
+            "chicago_community_areas_current",
+            "--snapshot-date",
+            "2026-07-13",
+        ],
+    )
+
+    assert dry_run.exit_code == 0, dry_run.output
+    assert '"transport": "socrata"' in dry_run.output
+    assert '"$limit", "50000"' in dry_run.output
+    assert "area_numbe ASC" in dry_run.output
+    assert "SOCRATA_APP_TOKEN" not in dry_run.output
+    assert reuse.exit_code == 0, reuse.output
+    assert reuse.output == (
+        "Reused verified frozen chicago_community_areas_current snapshot 2026-07-13: "
+        "2 file(s), 77 row(s); no live download performed\n"
+    )
+    assert calls == ["chicago_community_areas_current"]
     assert not list((project / "sources").glob("**/.staging/*"))
 
 

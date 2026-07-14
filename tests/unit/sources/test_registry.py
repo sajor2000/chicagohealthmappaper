@@ -114,7 +114,16 @@ def test_registered_vintages_tables_and_methods_are_exact(registry: SourceRegist
 
     places = by_id["cdc_places_current_tract"]
     assert places.release == "2025 release; BRFSS model inputs 2023/2022; 2023 tract boundaries"
-    assert places.request.parameters == {"$limit": "100000", "$where": "stateabbr='IL'"}
+    assert places.request.parameters == {
+        "$select": (
+            "stateabbr,statedesc,countyname,countyfips,tractfips,totalpopulation,"
+            "totalpop18plus,bphigh_crudeprev,bphigh_crude95ci,diabetes_crudeprev,"
+            "diabetes_crude95ci,copd_crudeprev,copd_crude95ci"
+        ),
+        "$where": "stateabbr='IL' AND countyfips='17031'",
+        "$order": "tractfips ASC",
+        "$limit": "50000",
+    }
     assert "model-based" in places.analytical_purpose.lower()
 
     svi = by_id["cdc_svi_2022_tract"]
