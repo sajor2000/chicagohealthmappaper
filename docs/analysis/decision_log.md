@@ -1,5 +1,27 @@
 # Scientific decision log
 
+## 2026-07-14 — Phase 4 source registry frozen; Gate 4 remains open
+
+The canonical public-source registry now contains exactly the 14 prespecified source IDs.
+Official endpoints and documentation were rechecked on 2026-07-14 without credentials.
+No unexplained source-definition drift was found. HRSA's 2026-07-14 daily update is an
+expected refresh and does not replace the preserved 2026-07-13 snapshot. Chicago Health
+Atlas life expectancy (`VRLE`) and all-cause mortality (`VRDTHR`) remain separate
+indicators, periods, estimands, and uncertainty contracts.
+
+The ACS bulk fallback remains justified by the recorded 2026-07-13 HTTP-200 HTML “Missing
+Key” observation response. Public API metadata working now does not erase that provenance.
+The registered ACS tables are exactly B01001, B03002, B15003, B17001, B19013, B23025,
+B25044, and B27001. PLACES `yjkw-uj5s` is explicitly model-based. SVI uses the corrected
+2022 Illinois file. Only HRSA service sites and the 77 official community-area boundaries
+are admitted for the bounded planning demonstration; police, 311, pharmacy, and WIC are
+not admitted.
+
+Tavily was unavailable with `monthly_cap_reached_bonus_eligible`, and Ref MCP was blocked
+by OAuth authorization. Official primary pages and endpoint metadata were used as the
+documented fallback. **Decision: Gate 4 remains OPEN.** No new live bulk acquisition or
+confirmatory modeling is authorized by this registry checkpoint.
+
 ## 2026-07-14 — Gate 3 remains closed after deterministic data review
 
 The deterministic review consumes only the frozen, disclosure-safe schema-evidence

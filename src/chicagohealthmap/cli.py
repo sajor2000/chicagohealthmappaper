@@ -25,6 +25,10 @@ from chicagohealthmap.sources.first_party import (
     preserve_website_archives,
 )
 from chicagohealthmap.sources.models import SnapshotManifest
+from chicagohealthmap.sources.registry import (
+    export_acquisition_matrix_bytes,
+    load_registry,
+)
 from chicagohealthmap.sources.snapshot import (
     SnapshotError,
     SnapshotExistsError,
@@ -311,6 +315,58 @@ def preserve_first_party_command(
         "Snapshot: "
         + str(paths.sources / SNAPSHOT_SUBDIR / "snapshots" / parsed_snapshot_date.isoformat())
     )
+
+
+def _canonical_registry_paths(paths: ProjectPaths) -> tuple[Path, Path]:
+    return (
+        paths.root / "config" / "source_registry.yml",
+        paths.root / "sources" / "public" / "_registry" / "acquisition_matrix.csv",
+    )
+
+
+@sources_app.command("list")
+def list_sources_command() -> None:
+    """List credential-free public-source identity and verification metadata."""
+    paths = ProjectPaths.discover()
+    registry_path, _ = _canonical_registry_paths(paths)
+    try:
+        registry = load_registry(registry_path)
+    except (OSError, yaml.YAMLError, ValidationError):
+        typer.echo("Canonical source registry is missing or invalid", err=True)
+        raise typer.Exit(code=1) from None
+    for source in sorted(registry.sources, key=lambda item: item.source_id):
+        typer.echo(
+            "\t".join(
+                (
+                    source.source_id,
+                    source.organization,
+                    source.transport,
+                    source.release,
+                    source.verification.status,
+                )
+            )
+        )
+
+
+@sources_app.command("matrix")
+def source_matrix_command(check: bool = typer.Option(False, "--check")) -> None:
+    """Render or check the deterministic acquisition review matrix."""
+    paths = ProjectPaths.discover()
+    registry_path, matrix_path = _canonical_registry_paths(paths)
+    try:
+        rendered = export_acquisition_matrix_bytes(load_registry(registry_path))
+        if check:
+            if matrix_path.read_bytes() != rendered:
+                typer.echo("Acquisition matrix differs from canonical registry", err=True)
+                raise typer.Exit(code=1)
+            typer.echo("Acquisition matrix matches canonical registry")
+            return
+        matrix_path.parent.mkdir(parents=True, exist_ok=True)
+        matrix_path.write_bytes(rendered)
+    except (OSError, yaml.YAMLError, ValidationError):
+        typer.echo("Canonical source registry or acquisition matrix is unavailable", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Wrote acquisition matrix: {matrix_path}")
 
 
 @sources_app.command("preserve-website-archives")

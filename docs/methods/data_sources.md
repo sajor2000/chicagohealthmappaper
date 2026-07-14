@@ -1,43 +1,64 @@
-# Public and Curated Data Sources
+# Authoritative public data sources
 
-Snapshot date: July 13, 2026 (America/Chicago)
+## Registry scope and status
 
-This document is the human-readable companion to `sources/SOURCE_REGISTRY.yml`. The registry is authoritative for exact URLs, release identifiers, topic/table IDs, terms notes, and fallback reasons. Raw files are preserved under git-ignored `original/` directories and verified by tracked SHA-256 manifests.
+The executable registry is `config/source_registry.yml`; the generated review view is
+`sources/public/_registry/acquisition_matrix.csv`. Both contain exactly the 14 sources
+prespecified for Phase 4. The registry records origin, release, geography, request,
+fallback, citation, and verification evidence before any adapter code or new bulk
+download is run. Police, 311, pharmacy, and WIC layers are deliberately absent.
 
-## Frozen source set
+All URLs below were checked on 2026-07-14 against the named publisher's domain. Existing
+2026-07-13 raw snapshots remain frozen. A successful endpoint check does not authorize a
+replacement download, and a daily-source update is not silently substituted for the
+frozen snapshot.
 
-| Source | Study role | Frozen release or scope | Origin and access route |
-|---|---|---|---|
-| Chicago Health Atlas | Life expectancy, mortality, Healthy Chicago Survey hypertension/diabetes, and COPD context | All advertised Chicago community-area periods for 10 registered topics | Chicago Health Atlas public REST API; topic metadata identify IDPH death certificates, CDPH Healthy Chicago Survey, and CDC PLACES/BRFSS as originating datasets |
-| US Census ACS 5-year | Adult population and demographic, socioeconomic, insurance, employment, education, and vehicle covariates | 2019, 2022, and 2024; 8 registered detailed tables | US Census Bureau official Summary Files |
-| US Census TIGER/Line | Tract geometry and boundary-vintage control | Illinois tract files for 2019, 2020, 2023, and 2024 | US Census Bureau official TIGER/Line distributions |
-| CDC PLACES | External tract-level hypertension, diabetes, and COPD comparison | 2025 census-tract GIS-friendly release, Illinois subset, dataset `yjkw-uj5s` | CDC Socrata API and official measure definitions |
-| CDC/ATSDR SVI | Social-vulnerability context | 2022 Illinois tract database, including the corrected file | CDC/ATSDR official download and documentation |
-| HRSA health-center sites | FQHC and look-alike translation layer | Daily site file updated July 13, 2026 | HRSA/BPHC official CSV and metadata workbook |
-| City of Chicago community areas | Official 77-area boundary layer | Socrata dataset `igwz-8jzy` | Chicago Data Portal GeoJSON API and metadata |
-| Metopio | Curated discovery/access layer, not original producer | Unauthenticated public catalog only; authenticated catalog pending | Metopio API; subscription-visible access requires `METOPIO_API_TOKEN` |
+## Registered source decisions
 
-## Required interpretation
+| Registry IDs | Official evidence and release | Decision supported |
+|---|---|---|
+| `chicago_health_atlas_life_expectancy`, `chicago_health_atlas_mortality` | Chicago Health Atlas [topic metadata](https://chicagohealthatlas.org/api/v1/topics/?limit=10000), [VRLE coverage](https://chicagohealthatlas.org/api/v1/coverage/VRLE/), and [VRDTHR coverage](https://chicagohealthatlas.org/api/v1/coverage/VRDTHR/) | Keep VRLE annual 2010–2024 life expectancy separate from VRDTHR five-year 2010–2014 through 2020–2024 age-adjusted all-cause mortality. Both use community-area (`neighborhood`) geography. Preserve `v` and `se`; life-expectancy `se` may be null. |
+| `census_acs_2019_5y` | Census [2019 ACS 5-year developer page](https://www.census.gov/data/developers/data-sets/acs-5year/2019.html) and [sequence-based Summary File documentation](https://www.census.gov/programs-surveys/acs/data/summary-file/sequence-based.html) | Use the frozen Illinois tract/block-group archive for the pre-2020 vintage. |
+| `census_acs_2022_5y`, `census_acs_2024_5y` | Census [table-based Summary File documentation](https://www.census.gov/programs-surveys/acs/data/summary-file.html), [2022](https://www.census.gov/data/developers/data-sets/acs-5year/2022.html), and [2024](https://www.census.gov/data/developers/data-sets/acs-5year/2024.html) developer pages | Use official table-based files and retain estimates, margins of error, and annotations. Across all ACS releases, register exactly B01001, B03002, B15003, B17001, B19013, B23025, B25044, and B27001. The 2026-07-13 observation request returned HTTP-200 HTML “Missing Key”; this remains the recorded reason for the bulk fallback even though credential-free metadata endpoints work. |
+| `census_tiger_2019_tract`, `census_tiger_2020_tract`, `census_tiger_2023_tract`, `census_tiger_2024_tract` | Official Census TIGER/Line Illinois tract ZIPs for [2019](https://www2.census.gov/geo/tiger/TIGER2019/TRACT/tl_2019_17_tract.zip), [2020](https://www2.census.gov/geo/tiger/TIGER2020/TRACT/tl_2020_17_tract.zip), [2023](https://www2.census.gov/geo/tiger/TIGER2023/TRACT/tl_2023_17_tract.zip), and [2024](https://www2.census.gov/geo/tiger/TIGER2024/TRACT/tl_2024_17_tract.zip) | Retain all four exact vintages. The 2019 vintage supports 2019 ACS; 2023 is required by PLACES 2025; 2020 and 2024 make tract-vintage transitions explicit. All four URLs returned HTTP 200. |
+| `cdc_places_current_tract` | CDC Socrata [dataset metadata](https://data.cdc.gov/api/views/yjkw-uj5s), dataset `yjkw-uj5s` | Register the 2025 release as model-based, not observed prevalence. Metadata specifies 2023 BRFSS for 35 measures, 2022 BRFSS for five biennial measures, Census 2020 population, ACS 2019–2023/2018–2022 inputs, and 2023 tract boundaries. Preserve crude estimates and confidence intervals for hypertension, diagnosed diabetes, and COPD. |
+| `cdc_svi_2022_tract` | CDC/ATSDR [SVI documentation and downloads](https://www.atsdr.cdc.gov/place-health/php/svi/svi-data-documentation-download.html) and [Illinois CSV](https://svi.cdc.gov/Documents/Data/2022/csv/states/Illinois.csv) | Use SVI 2022. The official notice says `MP_CROWD` values were corrected 2024-12-11 because the earlier denominator used housing units rather than occupied housing units; rankings were unaffected. Do not treat release percentiles as an invariant longitudinal scale. |
+| `hrsa_health_centers_current` | HRSA [Health Centers page](https://data.hrsa.gov/topics/health-centers), [official CSV](https://data.hrsa.gov/DataDownload/DD_Files/Health_Center_Service_Delivery_and_LookAlike_Sites.csv), and [ArcGIS layer 0](https://gisportal.hrsa.gov/server/rest/services/HealthCareFacilities/PrimaryHealthCareFacilities_FS/MapServer/0/) | Register Health Center Service Delivery and Look-Alike Sites. The page reported a daily refresh and update date of 2026-07-14. The file includes site address, state, ZIP, county/FIPS, and X/Y coordinates. Preserve the 2026-07-13 snapshot; treat the newer daily update as expected cadence, not unexplained drift. |
+| `chicago_community_areas_current` | City of Chicago [Socrata metadata](https://data.cityofchicago.org/api/views/igwz-8jzy), dataset `igwz-8jzy` | Register the current, updated-as-needed boundary dataset and require exactly 77 community areas keyed by `area_numbe`. |
+| `metopio_catalog` | Metopio [API v1 root](https://metop.io/api/v1/) | Register only the public catalog. Authenticated observation access remains pending a local user-supplied `METOPIO_API_TOKEN`; no credential is stored in the registry or command output. Cite originating agencies for analytical measures. |
 
-- ChicagoHealthMap EHR values are percentages diagnosed among observed adults represented in contributing systems. They are not population prevalence.
-- CDC PLACES tract estimates are model-based small-area estimates. They are not direct local survey estimates and are not interchangeable with EHR diagnosed percentages.
-- Healthy Chicago Survey hypertension and diabetes values are self-reported clinician diagnoses among noninstitutionalized Chicago adults.
-- ACS 5-year estimates cover 60 months; margins of error and exact release periods must be retained.
-- SVI percentiles are release-specific ranks and should not be treated as an invariant longitudinal scale.
-- Crude and age-adjusted measures must remain distinct.
-- Missing, suppressed, unreliable, and true-zero values must remain distinct.
+## Tool fallbacks and gate interpretation
+
+The required Tavily retry failed on 2026-07-14 with
+`monthly_cap_reached_bonus_eligible`; it was not retried again and no credits, signup, or
+bonus enrollment were used. Ref MCP required OAuth authorization and was unavailable.
+Direct official pages, API metadata, and endpoint responses therefore provide the
+implementation evidence. Chicago Health Atlas also blocked the general web search
+crawler, but its first-party API responded directly.
+
+No unexplained identifier, schema-definition, geography, or release drift was found in
+this registry pass. HRSA's daily update is recorded explicitly. Gate 4 remains open:
+Task 11 verifies the acquisition contract only; later tasks must acquire or validate each
+authorized release, preserve checksums, harmonize vintages, and prove traceability.
+
+## Required interpretation carried forward from Gate P
+
+- ChicagoHealthMap EHR values are percentages diagnosed among observed adults represented
+  in contributing systems. They are not population prevalence.
+- PLACES estimates are model-based small-area estimates, not direct local survey estimates
+  or EHR diagnosed percentages.
+- Healthy Chicago Survey hypertension and diabetes values are self-reported clinician
+  diagnoses among noninstitutionalized Chicago adults.
+- ACS 5-year estimates cover 60 months; margins of error and exact release periods remain
+  part of the analytical contract.
+- Crude and age-adjusted measures remain distinct. Missing, suppressed, unreliable, and
+  true-zero values remain distinct.
 - Tract vintages must be matched or explicitly crosswalked before joining.
 
-## Acquisition exception
+## Registry and integrity artifacts
 
-On July 13, 2026, the Census Data API returned an HTTP-200 HTML `Missing Key` response for requests without an API key. The project therefore preserved official versioned bulk Summary Files rather than storing a locally filtered derivative as raw Census data.
-
-## Citation rule
-
-For every paper variable, cite the originating agency and exact dataset/release or table. If the value is accessed through Chicago Health Atlas or Metopio, also identify that platform, the extraction date, and stable topic/dataset identifiers. Do not cite an aggregator alone as the producer of Census, CDC, IDPH, CDPH, HRSA, or City of Chicago data.
-
-## Verification artifacts
-
-- `sources/SOURCE_REGISTRY.yml`
-- `sources/public/CHECKSUMS.sha256`
-- `sources/curated/metopio/CHECKSUMS.sha256`
+- `config/source_registry.yml`: executable canonical 14-source acquisition contract.
+- `sources/public/_registry/acquisition_matrix.csv`: deterministic human-review export.
+- `sources/SOURCE_REGISTRY.yml`: inherited Gate P source and snapshot narrative.
+- `sources/public/CHECKSUMS.sha256`: frozen public-source byte checksums.
+- `sources/curated/metopio/CHECKSUMS.sha256`: frozen Metopio public-catalog checksums.
