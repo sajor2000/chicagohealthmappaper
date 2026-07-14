@@ -66,6 +66,14 @@ def test_acs_parser_preserves_geoid_and_margin_of_error() -> None:
     assert parsed.rows[1].geoid == "17031010200"
 
 
+def test_acs_parser_rejects_duplicate_geoids() -> None:
+    payload = json.loads((ROOT / "tests/fixtures/census/acs_group_response.json").read_text())
+    payload.append(payload[1].copy())
+
+    with pytest.raises(CensusResponseError, match="duplicate"):
+        parse_acs_group_response(payload)
+
+
 @pytest.mark.parametrize(
     "payload",
     [
@@ -73,6 +81,8 @@ def test_acs_parser_preserves_geoid_and_margin_of_error() -> None:
         [["NAME", "state", "county", "tract"]],
         [["NAME", "state", "county", "tract"], ["x", "17", "031"]],
         [["NAME", "state", "county", "tract"], ["x", "17", "032", "010100"]],
+        [["NAME", "state", "county", "tract"], ["x", "017", "031", "010100"]],
+        [["NAME", "state", "county", "tract"], ["x", "17", "31", "010100"]],
         [["NAME", "state", "county", "tract"], ["x", "17", "031", "10100"]],
     ],
 )
@@ -127,3 +137,45 @@ def test_tiger_archive_rejects_symlinks_and_excessive_expansion(tmp_path: Path) 
         archive.writestr("large.dbf", b"0" * 2_000_000)
     with pytest.raises(ArchiveSafetyError):
         validate_tiger_archive(bomb, max_compression_ratio=10)
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        (
+            "one/tl_2024_17_tract.shp",
+            "two/tl_2024_17_tract.shx",
+            "one/tl_2024_17_tract.dbf",
+            "one/tl_2024_17_tract.prj",
+        ),
+        (
+            "tl_2024_17_tract.shp",
+            "tl_2024_17_tract.shx",
+            "tl_2024_17_tract.dbf",
+            "other.prj",
+        ),
+        (
+            "tl_2024_17_tract.shp",
+            "tl_2024_17_tract.shx",
+            "tl_2024_17_tract.dbf",
+            "tl_2024_17_tract.prj",
+            "other.shp",
+        ),
+        (
+            "tl_2024_17_tract.shp",
+            "tl_2024_17_tract.shx",
+            "tl_2024_17_tract.dbf",
+            "tl_2024_17_tract.prj",
+            "tl_2024_17_tract.CPG",
+            "TL_2024_17_TRACT.cpg",
+        ),
+    ],
+)
+def test_tiger_archive_requires_one_coherent_component_set(
+    tmp_path: Path, members: tuple[str, ...]
+) -> None:
+    archive = tmp_path / "conflicting.zip"
+    archive.write_bytes(_zip_bytes(*members))
+
+    with pytest.raises(ArchiveSafetyError):
+        validate_tiger_archive(archive, expected_stem="tl_2024_17_tract")

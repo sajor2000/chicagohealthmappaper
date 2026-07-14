@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from chicagohealthmap.sources.models import (
     RequestRecord,
+    SnapshotAcquisition,
     SnapshotFile,
     SnapshotManifest,
     SourceSpec,
@@ -49,6 +50,53 @@ def valid_manifest(**overrides: object) -> SnapshotManifest:
     }
     values.update(overrides)
     return SnapshotManifest.model_validate(values)
+
+
+def valid_acquisition(**overrides: object) -> SnapshotAcquisition:
+    values: dict[str, object] = {
+        "group": "B01001",
+        "url": "https://api.census.gov/data/2024/acs/acs5",
+        "parameters": (
+            ("get", "NAME,group(B01001)"),
+            ("for", "tract:*"),
+            ("in", "state:17 county:031"),
+        ),
+        "row_count": 2,
+        "header_sha256": "b" * 64,
+    }
+    values.update(overrides)
+    return SnapshotAcquisition.model_validate(values)
+
+
+def test_manifest_without_acquisitions_remains_backward_compatible() -> None:
+    assert valid_manifest().acquisitions == ()
+
+
+def test_snapshot_acquisition_is_immutable_and_revalidates_copies() -> None:
+    acquisition = valid_acquisition()
+
+    with pytest.raises(ValidationError):
+        acquisition.group = "B17001"  # type: ignore[misc]
+    with pytest.raises(ValidationError, match="parameters"):
+        acquisition.model_copy(update={"parameters": (("key", "secret"),)})
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"url": "https://api.census.gov/data?api_key=manifest-secret"},
+        {"parameters": (("api_key", "manifest-secret"),)},
+        {"parameters": {"api_key": "manifest-secret"}},
+    ],
+)
+def test_snapshot_acquisition_rejects_and_redacts_credentials(
+    overrides: dict[str, object],
+) -> None:
+    with pytest.raises(ValidationError) as captured:
+        valid_acquisition(**overrides)
+
+    assert "manifest-secret" not in str(captured.value)
+    assert "manifest-secret" not in captured.value.json()
 
 
 def test_source_spec_requires_authoritative_origin() -> None:

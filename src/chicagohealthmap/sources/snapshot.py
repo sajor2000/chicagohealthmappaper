@@ -19,6 +19,7 @@ from chicagohealthmap.config import ProjectPaths
 from chicagohealthmap.sources.models import (
     SnapshotFile,
     SnapshotManifest,
+    SnapshotAcquisition,
     SourceSpec,
     ValidationStatus,
 )
@@ -210,6 +211,7 @@ class SnapshotWriter:
             _fsync_directory(self.source_root)
             self._started_at = datetime.now(timezone.utc)
             self._files: dict[str, SnapshotFile] = {}
+            self._acquisitions: dict[str, SnapshotAcquisition] = {}
             self._finalized = False
         except BaseException:
             shutil.rmtree(self.staging_path)
@@ -306,6 +308,15 @@ class SnapshotWriter:
             self.cleanup()
             raise
 
+    def record_acquisition(self, acquisition: SnapshotAcquisition) -> None:
+        """Add immutable credential-free request provenance to the final manifest."""
+        if self._finalized or not self.staging_path.exists():
+            raise SnapshotError("snapshot writer is no longer active")
+        validated = SnapshotAcquisition.model_validate(acquisition.model_dump(mode="json"))
+        if validated.group in self._acquisitions:
+            raise SnapshotError("snapshot acquisition group is already recorded")
+        self._acquisitions[validated.group] = validated
+
     def finalize(self) -> SnapshotManifest:
         """Persist integrity metadata and atomically publish the staged snapshot."""
         if self._finalized or not self.staging_path.exists():
@@ -326,6 +337,7 @@ class SnapshotWriter:
             retrieval_started_at=self._started_at,
             retrieval_completed_at=completed_at,
             files=files,
+            acquisitions=tuple(self._acquisitions[group] for group in sorted(self._acquisitions)),
             validation_status=ValidationStatus.passed,
         )
         manifest_bytes = (

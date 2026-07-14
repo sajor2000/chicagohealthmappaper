@@ -19,7 +19,7 @@ import pyogrio  # type: ignore[import-untyped]
 from pydantic import HttpUrl
 
 from chicagohealthmap.sources.adapters.base import AcquisitionPlan
-from chicagohealthmap.sources.models import SnapshotManifest
+from chicagohealthmap.sources.models import SnapshotAcquisition, SnapshotManifest
 from chicagohealthmap.sources.registry import RegistrySource
 from chicagohealthmap.sources.snapshot import SnapshotWriter, sha256_file
 
@@ -30,6 +30,8 @@ COOK_COUNTY_FIPS = "031"
 _GROUP = re.compile(r"^[A-Z]\d{5}$")
 _YEAR = re.compile(r"^\d{4}$")
 _TRACT = re.compile(r"^\d{6}$")
+_STATE = re.compile(r"^\d{2}$")
+_COUNTY = re.compile(r"^\d{3}$")
 _GEOID = re.compile(r"^\d{11}$")
 _REQUIRED_TIGER_FIELDS = frozenset({"STATEFP", "COUNTYFP", "TRACTCE", "GEOID"})
 _REQUIRED_TIGER_EXTENSIONS = frozenset({".shp", ".shx", ".dbf", ".prj"})
@@ -85,19 +87,28 @@ def parse_acs_group_response(payload: object) -> AcsGroupResponse:
         raise CensusResponseError("ACS response lacks required tract geography fields")
 
     rows: list[AcsRow] = []
+    observed_geoids: set[str] = set()
     for raw_row in payload[1:]:
         if not isinstance(raw_row, list) or len(raw_row) != len(header):
             raise CensusResponseError("ACS response header/row length mismatch")
         if any(not isinstance(value, str) for value in raw_row):
             raise CensusResponseError("ACS response values must remain raw strings")
         values = dict(zip(header, raw_row, strict=True))
-        if values["state"] != STATE_FIPS or values["county"] != COOK_COUNTY_FIPS:
+        if (
+            not _STATE.fullmatch(values["state"])
+            or not _COUNTY.fullmatch(values["county"])
+            or values["state"] != STATE_FIPS
+            or values["county"] != COOK_COUNTY_FIPS
+        ):
             raise CensusResponseError("ACS response contains a tract outside Cook County")
         if not _TRACT.fullmatch(values["tract"]):
             raise CensusResponseError("ACS response tract must contain six digits")
         geoid = values["state"] + values["county"] + values["tract"]
         if not _GEOID.fullmatch(geoid):
             raise CensusResponseError("ACS response GEOID is invalid")
+        if geoid in observed_geoids:
+            raise CensusResponseError("ACS response contains a duplicate GEOID")
+        observed_geoids.add(geoid)
         rows.append(AcsRow(geoid=geoid, values=values))
     return AcsGroupResponse(header=header, rows=tuple(rows))
 
@@ -193,20 +204,30 @@ class CensusAcsAdapter:
                 raw_path = f"original/{self.year}/acs5/groups/{group}.json"
                 writer.write_bytes(raw_path, response.content)
                 writer.annotate_file(raw_path, row_count=len(parsed.rows), page_count=1)
+                header_hash = hashlib.sha256(
+                    json.dumps(parsed.header, ensure_ascii=False, separators=(",", ":")).encode(
+                        "utf-8"
+                    )
+                ).hexdigest()
                 metadata = {
                     "group": group,
                     "url": self.api_url,
                     "query": dict(safe_parameters),
                     "row_count": len(parsed.rows),
-                    "header_sha256": hashlib.sha256(
-                        json.dumps(parsed.header, ensure_ascii=False, separators=(",", ":")).encode(
-                            "utf-8"
-                        )
-                    ).hexdigest(),
+                    "header_sha256": header_hash,
                 }
                 writer.write_bytes(
                     f"requests/{self.year}/acs5/groups/{group}.json",
                     _canonical_json(metadata),
+                )
+                writer.record_acquisition(
+                    SnapshotAcquisition(
+                        group=group,
+                        url=HttpUrl(self.api_url),
+                        parameters=safe_parameters,
+                        row_count=len(parsed.rows),
+                        header_sha256=header_hash,
+                    )
                 )
             return writer.finalize()
         except BaseException:
@@ -251,7 +272,7 @@ def validate_tiger_archive(
                 raise ArchiveSafetyError("TIGER archive member count is invalid")
             normalized: set[str] = set()
             total = 0
-            extensions: set[str] = set()
+            component_sets: dict[tuple[str, str], list[str]] = {}
             for info in infos:
                 _safe_archive_member(info)
                 folded = info.filename.casefold()
@@ -269,14 +290,20 @@ def validate_tiger_archive(
                 ):
                     raise ArchiveSafetyError("TIGER archive has an unsafe compression ratio")
                 member = Path(info.filename)
-                if expected_stem is not None and member.stem == expected_stem:
-                    extensions.add(member.suffix.casefold())
+                suffix = member.suffix.casefold()
+                if expected_stem is not None and suffix in _REQUIRED_TIGER_EXTENSIONS:
+                    identity = (member.parent.as_posix(), member.stem)
+                    component_sets.setdefault(identity, []).append(suffix)
             if archive.testzip() is not None:
                 raise ArchiveSafetyError("TIGER archive fails its CRC check")
     except (OSError, zipfile.BadZipFile, RuntimeError) as error:
         raise ArchiveSafetyError("TIGER archive cannot be safely inspected") from error
-    if expected_stem is not None and not _REQUIRED_TIGER_EXTENSIONS.issubset(extensions):
-        raise ArchiveSafetyError("TIGER archive lacks required shapefile members")
+    if expected_stem is not None:
+        if len(component_sets) != 1:
+            raise ArchiveSafetyError("TIGER archive contains conflicting shapefile components")
+        (parent, stem), extensions = next(iter(component_sets.items()))
+        if stem != expected_stem or sorted(extensions) != sorted(_REQUIRED_TIGER_EXTENSIONS):
+            raise ArchiveSafetyError("TIGER archive lacks one coherent shapefile component set")
     return tuple(info.filename for info in infos if not info.is_dir())
 
 
@@ -343,7 +370,14 @@ class CensusTigerAdapter:
             if not _REQUIRED_TIGER_FIELDS.issubset(fields) or not info.get("crs"):
                 raise CensusResponseError("TIGER layer lacks required fields or CRS")
             frame = pyogrio.read_dataframe(virtual_path, use_arrow=True)
-            if frame.empty or frame.geometry.name not in frame or frame.geometry.isna().any():
+            if (
+                frame.empty
+                or frame.geometry.name not in frame
+                or frame.geometry.isna().any()
+                or frame.geometry.is_empty.any()
+                or not frame.geometry.is_valid.all()
+                or not frame.geometry.geom_type.isin({"Polygon", "MultiPolygon"}).all()
+            ):
                 raise CensusResponseError("TIGER layer lacks valid tract geometry")
             for field in _REQUIRED_TIGER_FIELDS:
                 frame[field] = frame[field].astype("string")
@@ -351,9 +385,13 @@ class CensusTigerAdapter:
                     raise CensusResponseError("TIGER layer contains null geography identifiers")
             expected_geoid = frame["STATEFP"] + frame["COUNTYFP"] + frame["TRACTCE"]
             if (
-                not frame["STATEFP"].eq(STATE_FIPS).all()
+                not frame["STATEFP"].str.fullmatch(_STATE).all()
+                or not frame["STATEFP"].eq(STATE_FIPS).all()
+                or not frame["COUNTYFP"].str.fullmatch(_COUNTY).all()
+                or not frame["TRACTCE"].str.fullmatch(_TRACT).all()
                 or not frame["GEOID"].str.fullmatch(_GEOID).all()
                 or not frame["GEOID"].eq(expected_geoid).all()
+                or not frame["GEOID"].is_unique
             ):
                 raise CensusResponseError("TIGER geography identifiers are inconsistent")
             cook = frame.loc[frame["COUNTYFP"].eq(COOK_COUNTY_FIPS)].copy()

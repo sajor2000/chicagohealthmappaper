@@ -323,6 +323,50 @@ class ValidationStatus(StrEnum):
     failed = "failed"
 
 
+class SnapshotAcquisition(ContractModel):
+    """Credential-free per-request provenance embedded in a snapshot manifest."""
+
+    group: Annotated[str, StringConstraints(pattern=r"^[A-Z]\d{5}$")]
+    url: HttpUrl
+    parameters: tuple[tuple[str, str], ...] = ()
+    row_count: int = Field(ge=0)
+    header_sha256: Sha256
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_url_credentials(cls, value: Any) -> Any:
+        value = _reject_raw_credential_urls(value, fields=("url",), title=cls.__name__)
+        if isinstance(value, Mapping):
+            parameters = value.get("parameters")
+            contains_credentials = isinstance(parameters, Mapping) and any(
+                _is_credential_name(str(name)) for name in parameters
+            )
+            if isinstance(parameters, (list, tuple)):
+                contains_credentials = contains_credentials or any(
+                    isinstance(item, (list, tuple))
+                    and len(item) == 2
+                    and _is_credential_name(str(item[0]))
+                    for item in parameters
+                )
+            if contains_credentials:
+                raise _sanitized_field_error(
+                    cls.__name__,
+                    "parameters",
+                    "acquisition parameters must not contain credentials",
+                    "credential-bearing acquisition metadata",
+                )
+        return value
+
+    @field_validator("parameters")
+    @classmethod
+    def reject_credential_parameters(
+        cls, value: tuple[tuple[str, str], ...]
+    ) -> tuple[tuple[str, str], ...]:
+        if any(_is_credential_name(name) for name, _ in value):
+            raise ValueError("acquisition parameters must not contain credentials")
+        return value
+
+
 class SnapshotManifest(ContractModel):
     """Provenance manifest for a complete immutable raw snapshot."""
 
@@ -332,7 +376,18 @@ class SnapshotManifest(ContractModel):
     retrieval_started_at: datetime
     retrieval_completed_at: datetime
     files: tuple[SnapshotFile, ...] = Field(min_length=1)
+    acquisitions: tuple[SnapshotAcquisition, ...] = ()
     validation_status: ValidationStatus
+
+    @field_validator("acquisitions")
+    @classmethod
+    def acquisition_groups_are_unique(
+        cls, value: tuple[SnapshotAcquisition, ...]
+    ) -> tuple[SnapshotAcquisition, ...]:
+        groups = [item.group for item in value]
+        if len(groups) != len(set(groups)):
+            raise ValueError("acquisition groups must be unique")
+        return value
 
     @field_validator("snapshot_date", mode="before")
     @classmethod

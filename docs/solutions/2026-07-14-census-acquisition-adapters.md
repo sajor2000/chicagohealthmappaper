@@ -23,9 +23,10 @@ new bytes as the historical acquisition.
 Implement the new adapters as independently testable contracts without mutating or
 re-fetching the frozen evidence. The ACS adapter constructs exact Cook County tract group
 requests, reads an optional key only from `CENSUS_API_KEY`, disables redirects, preserves
-raw JSON, and stores only redacted request metadata. The TIGER adapter accepts an explicit
-local archive, validates it before copying, preserves the statewide ZIP before filtering,
-and writes original-CRS Cook County GeoParquet with provenance only.
+raw JSON, and embeds typed, ordered, credential-free per-group request provenance directly
+in `manifest.json` while retaining auditable sidecars. The TIGER adapter accepts an
+explicit local archive, validates it before copying, preserves the statewide ZIP before
+filtering, and writes original-CRS Cook County GeoParquet with provenance only.
 
 The source CLI exposes these contracts in dry-run mode and rejects live Census fetches by
 default. Existing frozen bytes remain classified as verified legacy snapshots.
@@ -41,11 +42,13 @@ default. Existing frozen bytes remain classified as verified legacy snapshots.
 
 ## Verification
 
-Fixture tests cover exact ACS queries, 11-digit GEOIDs, margins of error, header/row
-failure, credential redaction, redirect refusal, all registered TIGER filenames, archive
-safety, required geography fields, ZIP-before-filter order, original CRS, provenance, and
-staging-alias cleanup. Full-suite, lint, type, frozen-checksum, and secret-scan results are
-recorded in the Task 13 execution report.
+Fixture tests cover exact ACS queries, unique 11-digit GEOIDs, margins of error,
+header/row failure, typed manifest provenance, credential redaction, redirect refusal,
+all registered TIGER filenames, one coherent Shapefile component set, archive safety,
+exact and unique geography identifiers, nonnull/nonempty/valid polygon geometry,
+ZIP-before-filter order, original CRS, provenance, and staging-alias cleanup. Full-suite,
+lint, type, frozen-checksum, and secret-scan results are recorded in the Task 13 execution
+report.
 
 ## Reusable pattern
 
