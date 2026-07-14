@@ -173,6 +173,7 @@ def test_verified_non_result_claim_requires_independent_verifier(
             claim_id="M-001",
             claim_class="method",
             support_strength="verified",
+            result_status="not_applicable",
             verified_by="",
         ),
     )
@@ -193,6 +194,7 @@ def test_verified_non_result_claim_requires_verification_date(
             claim_id="M-001",
             claim_class="method",
             support_strength="verified",
+            result_status="not_applicable",
             owner="J Doe",
             verified_by="A Smith",
             verified_date="",
@@ -215,6 +217,7 @@ def test_verified_non_result_claim_rejects_self_verification(
             claim_id="M-001",
             claim_class="method",
             support_strength="verified",
+            result_status="not_applicable",
             owner=" J DOE ",
             verified_by="j doe",
             verified_date="2026-07-14",
@@ -224,6 +227,57 @@ def test_verified_non_result_claim_rejects_self_verification(
     with pytest.raises(
         LedgerError, match="verified claim M-001 cannot be self-verified"
     ):
+        verify_ledgers(control_dir, contracts)
+
+
+def test_verified_non_result_claim_requires_owner(
+    control_dir: Path, contracts
+) -> None:
+    _write_record(
+        control_dir,
+        "claim_ledger.csv",
+        _valid_claim(
+            claim_id="M-001",
+            claim_class="method",
+            support_strength="verified",
+            result_status="not_applicable",
+            owner="   ",
+            verified_by="A Smith",
+            verified_date="2026-07-14",
+        ),
+    )
+
+    with pytest.raises(LedgerError, match="verified claim M-001 requires an owner"):
+        verify_ledgers(control_dir, contracts)
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        (
+            {"result_status": "not_applicable"},
+            "result claim R-001 cannot use not_applicable result status",
+        ),
+        (
+            {
+                "claim_id": "M-001",
+                "claim_class": "method",
+                "support_strength": "draft",
+                "result_status": "prespecified",
+            },
+            "non-result claim M-001 must use not_applicable result status",
+        ),
+    ],
+)
+def test_claim_class_and_result_status_must_agree(
+    control_dir: Path,
+    contracts,
+    changes: dict[str, str],
+    message: str,
+) -> None:
+    _write_record(control_dir, "claim_ledger.csv", _valid_claim(**changes))
+
+    with pytest.raises(LedgerError, match=message):
         verify_ledgers(control_dir, contracts)
 
 
@@ -262,6 +316,49 @@ def test_ledger_ids_must_be_unique(
     pd.DataFrame([record, record]).to_csv(control_dir / filename, index=False)
 
     with pytest.raises(LedgerError, match=identifier):
+        verify_ledgers(control_dir, contracts)
+
+
+@pytest.mark.parametrize(
+    ("filename", "first", "second", "message"),
+    [
+        (
+            "claim_ledger.csv",
+            _valid_claim(claim_id="R-001"),
+            _valid_claim(claim_id=" R-001 "),
+            "claim IDs must be unique",
+        ),
+        (
+            "number_ledger.csv",
+            _valid_number(number_id="N-001"),
+            _valid_number(number_id=" N-001 "),
+            "number IDs must be unique",
+        ),
+        (
+            "ai_use_ledger.csv",
+            _valid_ai_use(ai_use_id="AI-001"),
+            _valid_ai_use(ai_use_id=" AI-001 "),
+            "AI-use IDs must be unique",
+        ),
+        (
+            "issue_ledger.csv",
+            _valid_issue(issue_id="I-001"),
+            _valid_issue(issue_id=" I-001 "),
+            "issue IDs must be unique",
+        ),
+    ],
+)
+def test_ledger_ids_are_unique_after_trimming(
+    control_dir: Path,
+    contracts,
+    filename: str,
+    first: dict[str, str],
+    second: dict[str, str],
+    message: str,
+) -> None:
+    pd.DataFrame([first, second]).to_csv(control_dir / filename, index=False)
+
+    with pytest.raises(LedgerError, match=message):
         verify_ledgers(control_dir, contracts)
 
 

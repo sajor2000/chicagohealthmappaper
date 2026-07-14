@@ -5,11 +5,11 @@ machine-readable evidence controls. Their filenames, headers, and header order
 are fixed. Blank ledgers retain the full header row. Generated ledger files are
 local outputs and are not committed.
 
-All identifiers must be nonblank after trimming and unique within their ledger.
-Dates use the exact lexical form `YYYY-MM-DD` and must be valid calendar dates;
-datetime strings and alternate date formats are rejected. Fields described as
-free text still must preserve exact artifact, source, or manuscript locations
-rather than informal summaries.
+All identifiers must be nonblank after trimming and unique after trimming within
+their ledger. Dates use the exact lexical form `YYYY-MM-DD` and must be valid
+calendar dates; datetime strings and alternate date formats are rejected. Fields
+described as free text still must preserve exact artifact, source, or manuscript
+locations rather than informal summaries.
 
 ## Claim ledger
 
@@ -30,8 +30,8 @@ the results agent supplies frozen result-artifact locations.
 | `conflict_or_gap` | Preserves contradictory evidence, inaccessibility, or a support gap. Blank only when none is known. | Free text. | Evidence lead |
 | `allowed_wording` | Strongest wording authorized by the cited evidence or frozen artifact. | Free text. | Scientific author |
 | `prohibited_inference` | Causal, policy, equity, representativeness, or other inference the support does not authorize. | Free text. | Scientific author and equity/privacy reviewer as applicable |
-| `result_status` | Prespecification status. Non-result claims use `not_applicable`. | `prespecified`, `secondary`, `exploratory`, `post_hoc`, `not_applicable` | Statistical lead |
-| `owner` | Agent or section owner responsible for resolving the row. | Free text matching an authorized assignment. | Orchestrator/editor |
+| `result_status` | Prespecification status. Result claims cannot use `not_applicable`; every non-result claim must use `not_applicable`. | `prespecified`, `secondary`, `exploratory`, `post_hoc`, `not_applicable` | Statistical lead |
+| `owner` | Agent or section owner responsible for resolving the row. Mandatory and nonblank for a verified non-result claim. | Free text matching an authorized assignment. | Orchestrator/editor |
 | `verified_by` | Independent named verifier. When a non-result claim's `support_strength` is `verified`, this field is mandatory and cannot equal `owner` after trimming and case normalization. | Human name or stable author identifier; blank only when verification is not claimed. | Independent scientific author |
 | `verified_date` | Date independent verification was completed. Mandatory for a verified non-result claim. | Exact `YYYY-MM-DD` calendar date, or blank when verification is not claimed. | Independent scientific author |
 | `final_text_location` | Exact location of the approved claim in the integrated manuscript. | Free text; blank until integration. | Orchestrator/editor |
@@ -39,9 +39,10 @@ the results agent supplies frozen result-artifact locations.
 Evidence rules: every result claim must identify a matching number-ledger
 artifact, an exact support location, and `support_strength=frozen`; the matched
 number record supplies its checksum, field, and code version. Every material
-non-result claim accepted as verified must name a different human verifier and
-the verification date. Conflicts and unavailable full text remain explicit
-gaps rather than negative evidence.
+non-result claim accepted as verified must name its owner, a different human
+verifier, and the verification date. Claim class and result status must agree in
+both directions. Conflicts and unavailable full text remain explicit gaps
+rather than negative evidence.
 
 ## Number ledger
 

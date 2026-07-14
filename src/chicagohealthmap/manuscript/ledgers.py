@@ -184,7 +184,7 @@ def _read_records(
 def _require_unique(
     records: Sequence[LedgerModel], field: str, label: str
 ) -> None:
-    identifiers = [str(getattr(record, field)) for record in records]
+    identifiers = [str(getattr(record, field)).strip() for record in records]
     if len(set(identifiers)) != len(identifiers):
         raise LedgerError(f"{label} IDs must be unique")
 
@@ -234,6 +234,14 @@ def verify_ledgers(
 
     number_artifact_ids = {number.artifact_id.strip() for number in numbers}
     for claim in claims:
+        if claim.claim_class == "result" and claim.result_status == "not_applicable":
+            raise LedgerError(
+                f"result claim {claim.claim_id} cannot use not_applicable result status"
+            )
+        if claim.claim_class != "result" and claim.result_status != "not_applicable":
+            raise LedgerError(
+                f"non-result claim {claim.claim_id} must use not_applicable result status"
+            )
         if claim.claim_class == "result" and (
             not claim.source_or_artifact_id.strip()
             or not claim.exact_support_location.strip()
@@ -253,6 +261,10 @@ def verify_ledgers(
             claim.claim_class != "result"
             and claim.support_strength == "verified"
         ):
+            if not claim.owner.strip():
+                raise LedgerError(
+                    f"verified claim {claim.claim_id} requires an owner"
+                )
             if not claim.verified_by.strip():
                 raise LedgerError(
                     f"verified claim {claim.claim_id} lacks an independent verifier"
