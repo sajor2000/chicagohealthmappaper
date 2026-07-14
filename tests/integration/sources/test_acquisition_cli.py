@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from chicagohealthmap.cli import app
 from chicagohealthmap.sources.snapshot import SnapshotWriter
 from chicagohealthmap.sources.adapters.socrata import FrozenSocrataSnapshot
+from chicagohealthmap.sources.adapters.catalog import FrozenCatalogReport
 
 
 ROOT = Path(__file__).parents[3]
@@ -139,6 +140,52 @@ def test_socrata_dry_run_uses_adapter_and_non_dry_only_reuses_verified_frozen_sn
     )
     assert calls == ["chicago_community_areas_current"]
     assert not list((project / "sources").glob("**/.staging/*"))
+
+
+def test_catalog_dry_run_uses_adapter_and_non_dry_reuses_frozen_snapshot(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[str, str]] = []
+
+    def verified(root: Path, source, snapshot_date: str) -> FrozenCatalogReport:
+        calls.append((source.source_id, snapshot_date))
+        return FrozenCatalogReport(source.source_id, snapshot_date, 22, 1155)
+
+    monkeypatch.setattr("chicagohealthmap.cli.verify_frozen_catalog_snapshot", verified)
+    runner = CliRunner()
+    dry_run = runner.invoke(
+        app,
+        [
+            "sources",
+            "fetch",
+            "--source",
+            "chicago_health_atlas_life_expectancy",
+            "--snapshot-date",
+            "2026-07-13",
+            "--dry-run",
+        ],
+    )
+    reuse = runner.invoke(
+        app,
+        [
+            "sources",
+            "fetch",
+            "--source",
+            "chicago_health_atlas_life_expectancy",
+            "--snapshot-date",
+            "2026-07-13",
+        ],
+    )
+
+    assert dry_run.exit_code == 0, dry_run.output
+    assert '"transport": "documented_export"' in dry_run.output
+    assert "VRLE" in dry_run.output and "VRDTHR" not in dry_run.output
+    assert reuse.exit_code == 0, reuse.output
+    assert reuse.output == (
+        "Reused verified frozen chicago_health_atlas_life_expectancy snapshot 2026-07-13: "
+        "22 file(s), 1155 row(s); legacy layout retained; no live download performed\n"
+    )
+    assert calls == [("chicago_health_atlas_life_expectancy", "2026-07-13")]
 
 
 def test_fetch_refuses_unknown_source_all_plus_source_and_bad_date(project: Path) -> None:

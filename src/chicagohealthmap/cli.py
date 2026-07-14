@@ -26,6 +26,11 @@ from chicagohealthmap.sources.first_party import (
 )
 from chicagohealthmap.sources.http import AcquisitionError, HttpAcquirer
 from chicagohealthmap.sources.adapters.census import CensusAcsAdapter, CensusTigerAdapter
+from chicagohealthmap.sources.adapters.catalog import (
+    CatalogAdapter,
+    CatalogResponseError,
+    verify_frozen_catalog_snapshot,
+)
 from chicagohealthmap.sources.adapters.socrata import (
     SocrataAdapter,
     SocrataResponseError,
@@ -408,6 +413,17 @@ def _socrata_adapter(source):
     return None
 
 
+def _catalog_adapter(source):
+    if source.source_id in {
+        "chicago_health_atlas_life_expectancy",
+        "chicago_health_atlas_mortality",
+        "cdc_svi_2022_tract",
+        "hrsa_health_centers_current",
+    }:
+        return CatalogAdapter()
+    return None
+
+
 @sources_app.command("fetch")
 def fetch_sources_command(
     all_sources: bool = typer.Option(False, "--all"),
@@ -435,6 +451,7 @@ def fetch_sources_command(
     for source in selected:
         census_adapter = _census_adapter(source)
         socrata_adapter = _socrata_adapter(source)
+        catalog_adapter = _catalog_adapter(source)
         acquirer = HttpAcquirer(
             expected_content_types=_expected_content_types(str(source.endpoint_url))
         )
@@ -442,6 +459,8 @@ def fetch_sources_command(
             plan = census_adapter.plan(source)
         elif socrata_adapter is not None:
             plan = socrata_adapter.plan(source)
+        elif catalog_adapter is not None:
+            plan = catalog_adapter.plan(source)
         else:
             plan = acquirer.plan(source)
         if dry_run:
@@ -469,6 +488,21 @@ def fetch_sources_command(
                 f"Reused verified frozen {source.source_id} snapshot {frozen.snapshot_date}: "
                 f"{frozen.file_count} file(s), {frozen.row_count} row(s); "
                 "no live download performed"
+            )
+            continue
+        if catalog_adapter is not None:
+            try:
+                frozen_catalog = verify_frozen_catalog_snapshot(
+                    paths.root, source, parsed_date.isoformat()
+                )
+            except (CatalogResponseError, OSError, ValidationError):
+                typer.echo(f"Frozen catalog verification failed for {source.source_id}", err=True)
+                raise typer.Exit(code=1) from None
+            typer.echo(
+                f"Reused verified frozen {source.source_id} snapshot "
+                f"{frozen_catalog.snapshot_date}: {frozen_catalog.file_count} file(s), "
+                f"{frozen_catalog.row_count} row(s); "
+                "legacy layout retained; no live download performed"
             )
             continue
         try:

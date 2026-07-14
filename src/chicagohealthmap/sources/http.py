@@ -203,6 +203,7 @@ class HttpAcquirer:
         url: str,
         query: Sequence[tuple[str, str]] = (),
         headers: Mapping[str, str] | None = None,
+        response_metadata: dict[str, str] | None = None,
     ) -> bytes:
         """Return one bounded response using the canonical retry and timeout contract.
 
@@ -254,6 +255,19 @@ class HttpAcquirer:
                             content = b"".join(self._bounded_chunks(response))
                             if not content:
                                 raise AcquisitionError("zero-byte response is not publishable")
+                            if response_metadata is not None:
+                                response_metadata.clear()
+                                response_metadata.update(
+                                    {
+                                        "resolved_url": str(response.url),
+                                        "content_type": observed_type,
+                                        "content_length": response.headers.get(
+                                            "content-length", ""
+                                        ),
+                                        "etag": response.headers.get("etag", ""),
+                                        "last_modified": response.headers.get("last-modified", ""),
+                                    }
+                                )
                             return content
                 except httpx.RequestError:
                     if attempt == MAX_ATTEMPTS:

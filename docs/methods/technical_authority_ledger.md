@@ -1,5 +1,42 @@
 # Technical authority ledger
 
+## 2026-07-14 — ArcGIS registered-ID acquisition and catalog bulk-file integrity
+
+- **Ref MCP result:** Ref returned Esri's official
+  [Query features paging example](https://developers.arcgis.com/documentation/portal-and-data-services/data-services/feature-services/query-features/#sql-parameters#query-features-with-paging),
+  accessed 2026-07-14. The floating Esri Developer page documents a layer URL/ID,
+  `resultRecordCount`, `resultOffset`, and explicit object-ID ordering. It does not declare a
+  numbered REST API release on the returned page.
+- **Official and installed fallback:** the Task 11 registry retains the exact official HRSA
+  layer identity
+  `PrimaryHealthCareFacilities_FS/MapServer/0`; the frozen registry evidence recorded layer 0's
+  `maxRecordCount` as 2000. HTTP behavior uses installed HTTPX 0.28.1 and the repository's
+  shared `HttpAcquirer` boundary: bounded streaming, fixed timeout policy, five-attempt
+  transient retry allowlist, and redirects disabled.
+- **Decision supported:** request layer metadata before data; require the registered object-ID
+  field, optional exact layer name, and positive `maxRecordCount`; request the complete object-ID
+  universe with `where=1=1`; then request at most `maxRecordCount` sorted IDs per page with
+  `outFields=*`, explicit object-ID order, and geometry only when registered. Duplicate, missing,
+  extra, malformed, non-finite-geometry, over-limit, or out-of-order results are fatal. A response
+  that remains transfer-limited for an exact registered-ID page is fatal rather than guessed
+  complete.
+- **Official bulk rule:** only the registry's exact HTTPS endpoint and authoritative hostname are
+  accepted. Redirects and resolved-URL drift are fatal. The exact registered CSV content type,
+  strong `ETag`, `Last-Modified`, positive bounded `Content-Length`, observed byte length, and
+  SHA-256 are written to `requests/acquisition.json`, which is itself included in the immutable
+  snapshot manifest. `SnapshotWriter` publishes by atomic no-replace; changed bytes at the same
+  URL therefore require a new snapshot date and cannot overwrite a finalized date.
+- **Frozen compatibility:** the 2026-07-13 public artifacts predate canonical per-source snapshot
+  directories. The verifier maps the four Task 15 source IDs to the historical
+  `chicago_health_atlas`, `cdc_atsdr_svi`, and `hrsa_health_centers` family directories, checks the
+  repository-wide checksum inventory and path containment, validates only VRLE/VRDTHR, corrected
+  SVI 2022 Illinois, and the current HRSA site schema, and makes no writes. This compatibility
+  mapping is deliberate and does not authorize inferred endpoints or mutation of legacy files.
+- **Affected code:** `src/chicagohealthmap/sources/adapters/catalog.py`,
+  `src/chicagohealthmap/cli.py`, `tests/unit/sources/adapters/test_catalog.py`,
+  `tests/integration/sources/test_catalog_snapshot.py`, and
+  `tests/integration/sources/test_acquisition_cli.py`.
+
 ## 2026-07-14 — Socrata SODA paging, counting, and application-token handling
 
 - **Ref MCP result:** Ref was queried for official Socrata SODA documentation covering
