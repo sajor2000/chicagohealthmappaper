@@ -79,8 +79,7 @@ analysis-ready Parquet tables
         |
         +--> data-review marimo notebook
         +--> case-study selection marimo notebook
-        +--> case-study 1 marimo notebook
-        +--> case-study 2 marimo notebook
+        +--> combined two-case-study marimo notebook
         +--> manuscript-output marimo notebook
 ```
 
@@ -153,9 +152,8 @@ ChicagoHealthMap-Data V1/
 ├── notebooks/
 │   ├── 01_data_review.py
 │   ├── 02_case_study_selection.py
-│   ├── 03_case_study_1.py
-│   ├── 04_case_study_2.py
-│   └── 05_manuscript_outputs.py
+│   ├── 03_case_studies.py
+│   └── 04_manuscript_outputs.py
 ├── outputs/
 │   ├── quality/
 │   ├── provenance/
@@ -377,13 +375,12 @@ Discordance categories will require directional agreement across prespecified me
 
 ## 10. Marimo Notebook Design
 
-Each notebook will be a valid marimo Python script with PEP 723 dependency metadata, explicit reactive dependencies, and a deterministic script mode.
+Each notebook will be a valid marimo Python script with PEP 723 dependency metadata, explicit reactive dependencies, and a deterministic script mode. There is no limit on the total number of cells. Every individual marimo cell is limited to 30 source lines so each cell remains focused, reviewable, and auditable; larger operations must be split across cells or moved into tested package functions.
 
 - `01_data_review.py` presents the inventory, schemas, denominators, suppression, reliability, and demographic-representation results.
 - `02_case_study_selection.py` applies the prespecified candidate rubric and records the scientific selection decision.
-- `03_case_study_1.py` is expected to compare hypertension and diabetes overlap, divergence, temporal stability, external concordance, and life-expectancy associations if the cardiometabolic case study passes Gate 5.
-- `04_case_study_2.py` is expected to evaluate COPD respiratory patterns, external concordance, mortality alignment, and appropriate geographic-resolution limits if COPD passes Gate 5.
-- `05_manuscript_outputs.py` assembles only frozen, analysis-approved tables and figures; it does not refit models with different options.
+- `03_case_studies.py` contains both approved case studies in mirrored sections. It is expected to compare hypertension and diabetes overlap, divergence, temporal stability, external concordance, and life-expectancy associations if the cardiometabolic case passes Gate 5, and to evaluate COPD respiratory patterns, external concordance, mortality alignment, and appropriate geographic-resolution limits if COPD passes Gate 5.
+- `04_manuscript_outputs.py` assembles only frozen, analysis-approved tables and figures; it does not refit models with different options.
 
 Widgets will control display choices such as year, condition, geography, and reliability threshold. Script mode will use prespecified defaults and execute without waiting for interaction. Heavy logic will remain in `src/chicagohealthmap/` so it can be unit-tested independently.
 
@@ -520,7 +517,7 @@ Before manuscript drafting, a machine-readable study manifest must identify:
 9. SAP, code, package, and source-snapshot versions; and
 10. authorship, funding, data-access responsibility, and AI-disclosure inputs.
 
-`05_manuscript_outputs.py` will read only the approved manifest and frozen outputs. It will not choose outcomes, refit models, modify precision, or infer missing values while rendering the paper.
+`04_manuscript_outputs.py` will read only the approved manifest and frozen outputs. It will not choose outcomes, refit models, modify precision, or infer missing values while rendering the paper.
 
 ### Manuscript audit
 
@@ -643,7 +640,7 @@ The program is too broad for a single safe implementation plan. After this desig
 
 ### Phase 9: Publication artifacts
 
-- build the two approved case-study marimo notebooks using the official marimo skills;
+- build one combined marimo notebook containing both approved case studies using the official marimo skills, with no total cell-count cap and no more than 30 source lines per cell;
 - freeze Great Tables and JAMA-style figures from approved results;
 - assemble Key Points, abstract, manuscript, supplement, reporting checklists, and data-sharing material through the journal adapter;
 - verify every reference and novelty claim through the evidence matrix; and
@@ -687,9 +684,8 @@ uv run chicagohealthmap sources citations --format bibtex
 uv run marimo check notebooks/*.py
 uv run notebooks/01_data_review.py
 uv run notebooks/02_case_study_selection.py
-uv run notebooks/03_case_study_1.py
-uv run notebooks/04_case_study_2.py
-uv run notebooks/05_manuscript_outputs.py
+uv run notebooks/03_case_studies.py
+uv run notebooks/04_manuscript_outputs.py
 ```
 
 The pipeline will also be rerun after deleting `data/interim/`, `data/processed/`, and generated outputs to demonstrate that all derived artifacts can be rebuilt from preserved sources.
@@ -726,7 +722,7 @@ The implementation is successful when it produces:
 4. a reproducible data-quality report;
 5. a transparent six-candidate selection notebook documenting the approved case-study decision;
 6. a reviewed and versioned statistical analysis plan;
-7. marimo notebooks for the two approved case studies, expected to be cardiometabolic hypertension/diabetes and respiratory COPD if they pass the promotion gate;
+7. one marimo notebook containing both approved case studies, expected to be cardiometabolic hypertension/diabetes and respiratory COPD if they pass the promotion gate, with no total cell-count cap and no more than 30 source lines per cell;
 8. Great Tables review artifacts plus editable JAMA-compatible Word/Excel tables;
 9. publication-quality, source-traceable vector figures within JAMA Health Forum limits; and
 10. a clean scripted rebuild with passing tests and marimo validation;
