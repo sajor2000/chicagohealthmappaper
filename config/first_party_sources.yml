@@ -1,0 +1,25 @@
+source_id: capricorn_chicagohealthmap_export_2026_05_27
+organization: CAPriCORN and CONSCIENCE Project
+snapshot_date: "2026-05-27"
+files:
+  - community_area_description_facts.text
+  - dim_aldermanic.text
+  - dim_census_tracts.text
+  - dim_community_area_reliability_crosswalk.text
+  - dim_community_areas.text
+  - dim_conditions.text
+  - dim_congressional_districts.text
+  - dim_tract_reliability_crosswalk.text
+  - dim_ward_reliability_crosswalk.text
+  - dim_zcta.text
+  - dim_zcta_reliability_crosswalk.text
+  - drug_providers.text
+  - fact_chicago_condition_prevalence.text
+  - fact_community_area_condition_stats.text
+  - fact_community_area_vulnerability.text
+  - fact_congress_condition_stats.text
+  - fact_tract_condition_stats.text
+  - fact_ward_condition_stats.text
+  - fact_zcta_condition_stats.text
+  - svi_2020.text
+  - wic_locations.text
