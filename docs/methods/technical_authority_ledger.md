@@ -42,3 +42,23 @@
 
 The Ref failure is retained as research-tool provenance rather than silently replacing
 the requested authority source.
+
+## 2026-07-14 — deterministic marimo Gate 3 review
+
+- **Authority attempt:** Ref MCP remained unavailable because it required OAuth
+  authorization; no Ref result was used.
+- **Local fallback:** the installed marimo 0.23.14 CLI help and the bundled
+  `marimo-notebook` and `marimo-batch` skill instructions were consulted on 2026-07-14.
+  The adopted rules are a Python notebook with explicit reactive dependencies,
+  `mo.app_meta().mode == "script"` for deterministic batch defaults, `mo.cli_args()` for
+  optional path overrides, and `marimo check` before acceptance. The skill path was
+  `/Users/jc-macbook14pro/.agents/skills/marimo-notebook/SKILL.md`; batch conventions were
+  read from `/Users/jc-macbook14pro/.agents/skills/marimo-batch/SKILL.md`.
+- **Decision supported:** use a thin presentation notebook that reads only the frozen
+  disclosure-safe JSON checkpoint, writes a byte-stable Gate 3 decision, and runs
+  unattended with repository-local defaults. PEP 723 metadata was not duplicated because
+  marimo and pandas are already locked project dependencies and the notebook is executed
+  through the project environment.
+- **Affected code:** `notebooks/01_data_review.py`,
+  `src/chicagohealthmap/quality/views.py`,
+  `tests/integration/test_data_review_notebook.py`.
