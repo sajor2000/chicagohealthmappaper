@@ -89,3 +89,42 @@ block. This is a deliberate deviation from the generic notebook-plan recommendat
 isolating marimo and pandas would omit the local `chicagohealthmap` package whose reviewed
 view logic defines the decision. Notebook input and output are confined to the resolved
 repository `outputs/quality` tree.
+
+## 2026-07-14 — Gate 0-4 closeout and offline rebuild
+
+The Task 17 closeout adds an offline rebuild command:
+
+```bash
+chicagohealthmap rebuild --through-phase 4 --offline --root PATH
+```
+
+The command rejects network-authorizing mode, materializes public-source
+normalization from frozen snapshots, rebuilds citations and field lineage, verifies
+project provenance, and emits a deterministic disclosure-safe JSON summary. The
+current foundation records 15 processed public tables, 645,421 processed public
+rows, 5 provenance artifacts, and a 14-record registered public-source inventory.
+
+**Decision: Gate 0 remains PASSED** for repository paths, contracts,
+privacy/credential boundaries, test conventions, and immutable snapshot primitives.
+
+**Decision: Gate 1 remains PASSED** for exact configured first-party inventories,
+checksum-backed local preservation, safe archive extraction, historical methods
+provenance, and explicit unresolved discrepancy records.
+
+**Decision: Gate 2 remains OPEN.** The PubMed/Paperclip universe is preserved, but
+1,178 records still require investigator screening, full-text expansion,
+comparator adjudication, and novelty review. No novelty, interpretation, or Results
+claim is authorized.
+
+**Decision: Gate 3 remains CLOSED.** The first-party schema checkpoint still has 21
+tables, 549 nonempty positions, zero verified positions, zero analysis-usable
+tables, and zero source rows read for analysis. Disease candidate scoring,
+analysis-ready EHR publication, and confirmatory modeling remain blocked.
+
+**Decision: Gate 4 is PASSED for the public-source foundation only.** The 14
+registered public source records are authoritative, citable, checksum-backed,
+offline-rebuildable, and traceable through emitted processed fields and provenance
+artifacts. This public-source decision does not open Gate 2 or Gate 3 and does not
+authorize first-party analytic use, case promotion, confirmatory modeling, Results
+prose, or manuscript claims. The 2019 ACS sequence-based archive remains preserved
+and cited but inventory/citation-only until a tested sequence decoder is added.

@@ -15,6 +15,7 @@ from chicagohealthmap.external.normalize import (
     NormalizationError,
     normalize_all_public,
 )
+from chicagohealthmap.pipeline import RebuildError, rebuild_through_phase_4
 from chicagohealthmap.ingest.schemas import SchemaContractError, load_schema_catalog
 from chicagohealthmap.sources.first_party import (
     SOURCE_ID,
@@ -93,6 +94,38 @@ def main() -> None:
 @app.command()
 def version() -> None:
     typer.echo(f"chicagohealthmap {__version__}")
+
+
+@app.command("rebuild")
+def rebuild_command(
+    through_phase: int = typer.Option(..., "--through-phase"),
+    offline: bool = typer.Option(False, "--offline"),
+    root: Path = typer.Option(Path.cwd(), "--root", file_okay=False),
+) -> None:
+    """Rebuild and verify the offline source/provenance foundation through Phase 4."""
+
+    if through_phase != 4:
+        raise typer.BadParameter("only --through-phase 4 is currently authorized")
+    if not offline:
+        typer.echo(
+            "Offline rebuild requires --offline; network rebuild is not authorized", err=True
+        )
+        raise typer.Exit(code=1)
+    try:
+        report = rebuild_through_phase_4(root, offline=True)
+    except (
+        RebuildError,
+        NormalizationError,
+        CitationError,
+        LineageError,
+        OSError,
+        ValidationError,
+        yaml.YAMLError,
+        ValueError,
+    ) as error:
+        typer.echo(f"Offline rebuild failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(json.dumps(report.to_jsonable(), indent=2, sort_keys=True))
 
 
 @manuscript_app.command("init")
