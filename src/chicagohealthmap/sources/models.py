@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
-from pathlib import Path
-from typing import Annotated, Any, NoReturn
+from pathlib import Path, PureWindowsPath
+from typing import Annotated, Any, Self
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
     HttpUrl,
+    PlainSerializer,
     StringConstraints,
+    ValidateAs,
     field_validator,
     model_validator,
 )
@@ -25,57 +28,80 @@ Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SECRET_HEADERS = frozenset({"authorization", "cookie", "proxy-authorization", "x-api-key"})
-_SECRET_QUERY_PARAMETERS = frozenset(
+_CREDENTIAL_NAMES = frozenset(
     {
-        "access_token",
-        "api-key",
-        "api_key",
         "apikey",
+        "apitoken",
+        "auth",
         "authorization",
+        "bearer",
+        "clientsecret",
+        "credential",
         "key",
         "password",
         "secret",
         "token",
+        "accesstoken",
     }
 )
 
 
-class _FrozenStringDict(dict[str, str]):
-    """A serializable mapping that blocks mutation after model validation."""
+@dataclass(frozen=True, slots=True, eq=False)
+class FrozenStringMapping(Mapping[str, str]):
+    """An immutable string mapping backed only by an immutable tuple."""
 
-    @staticmethod
-    def _reject_mutation() -> NoReturn:
-        raise TypeError("request metadata is immutable")
+    _items: tuple[tuple[str, str], ...]
 
-    def __setitem__(self, key: str, value: str) -> NoReturn:
-        self._reject_mutation()
+    def __init__(self, values: Mapping[str, str] | None = None) -> None:
+        object.__setattr__(self, "_items", tuple((values or {}).items()))
 
-    def __delitem__(self, key: str) -> NoReturn:
-        self._reject_mutation()
+    def __getitem__(self, key: str) -> str:
+        for candidate, value in self._items:
+            if candidate == key:
+                return value
+        raise KeyError(key)
 
-    def clear(self) -> NoReturn:
-        self._reject_mutation()
+    def __iter__(self) -> Iterator[str]:
+        return (key for key, _ in self._items)
 
-    def pop(self, key: str, default: Any = None) -> NoReturn:
-        self._reject_mutation()
+    def __len__(self) -> int:
+        return len(self._items)
 
-    def popitem(self) -> NoReturn:
-        self._reject_mutation()
 
-    def setdefault(self, key: str, default: str | None = None) -> NoReturn:
-        self._reject_mutation()
+ImmutableStringMapping = Annotated[
+    FrozenStringMapping,
+    ValidateAs(dict[str, str], FrozenStringMapping),
+    PlainSerializer(lambda value: dict(value.items()), return_type=dict[str, str]),
+]
 
-    def update(self, *args: Any, **kwargs: str) -> NoReturn:
-        self._reject_mutation()
 
-    # dict's stubs compare __ior__ with overloaded __or__; this intentionally never returns.
-    def __ior__(self, value: Any) -> _FrozenStringDict:  # type: ignore[override,misc]
-        self._reject_mutation()
+def _normalize_credential_name(value: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", value.casefold())
+
+
+def _is_credential_name(value: str) -> bool:
+    return _normalize_credential_name(value) in _CREDENTIAL_NAMES
+
+
+def _validate_credential_free_url(value: HttpUrl) -> HttpUrl:
+    if value.username is not None or value.password is not None:
+        raise ValueError("URL must not contain user information")
+    if any(_is_credential_name(name) for name, _ in value.query_params()):
+        raise ValueError("URL must not contain credential-like query parameters")
+    return value
 
 
 def _validate_relative_path(value: str, field_name: str) -> str:
     path = Path(value)
-    if not value.strip() or path.is_absolute() or ".." in path.parts:
+    windows_path = PureWindowsPath(value)
+    if (
+        not value.strip()
+        or "\\" in value
+        or path.is_absolute()
+        or ".." in path.parts
+        or bool(windows_path.drive)
+        or ".." in windows_path.parts
+    ):
         raise ValueError(f"{field_name} must be a non-empty repository-relative path")
     return value
 
@@ -83,7 +109,15 @@ def _validate_relative_path(value: str, field_name: str) -> str:
 class ContractModel(BaseModel):
     """Strict immutable base for persisted and loggable contracts."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    def model_copy(self, *, update: Mapping[str, Any] | None = None, deep: bool = False) -> Self:
+        """Copy safely, revalidating every requested field update."""
+        if update is None:
+            return super().model_copy(deep=deep)
+        values = self.model_dump(round_trip=True)
+        values.update(update)
+        return type(self).model_validate(values)
 
 
 class Transport(StrEnum):
@@ -114,14 +148,19 @@ class SourceSpec(ContractModel):
     def validate_snapshot_subdir(cls, value: str) -> str:
         return _validate_relative_path(value, "snapshot_subdir")
 
+    @field_validator("landing_url", "documentation_url")
+    @classmethod
+    def reject_url_credentials(cls, value: HttpUrl) -> HttpUrl:
+        return _validate_credential_free_url(value)
+
 
 class RequestRecord(ContractModel):
     """Credential-free metadata safe to persist in acquisition provenance."""
 
     method: str
     url: HttpUrl
-    query: Mapping[str, str] = Field(default_factory=_FrozenStringDict)
-    headers: Mapping[str, str] = Field(default_factory=_FrozenStringDict)
+    query: ImmutableStringMapping = Field(default_factory=FrozenStringMapping)
+    headers: ImmutableStringMapping = Field(default_factory=FrozenStringMapping)
 
     @field_validator("method")
     @classmethod
@@ -131,21 +170,26 @@ class RequestRecord(ContractModel):
             raise ValueError("method must not be blank")
         return normalized
 
+    @field_validator("url")
+    @classmethod
+    def reject_url_credentials(cls, value: HttpUrl) -> HttpUrl:
+        return _validate_credential_free_url(value)
+
     @field_validator("query")
     @classmethod
-    def reject_secret_query_parameters(cls, value: Mapping[str, str]) -> Mapping[str, str]:
-        forbidden = sorted(key for key in value if key.lower() in _SECRET_QUERY_PARAMETERS)
+    def reject_secret_query_parameters(cls, value: FrozenStringMapping) -> FrozenStringMapping:
+        forbidden = sorted(key for key in value if _is_credential_name(key))
         if forbidden:
             raise ValueError(f"query contains credential parameter(s): {', '.join(forbidden)}")
-        return _FrozenStringDict(value)
+        return value
 
     @field_validator("headers")
     @classmethod
-    def reject_secret_headers(cls, value: Mapping[str, str]) -> Mapping[str, str]:
+    def reject_secret_headers(cls, value: FrozenStringMapping) -> FrozenStringMapping:
         forbidden = sorted(key for key in value if key.lower() in _SECRET_HEADERS)
         if forbidden:
             raise ValueError(f"headers contain credential value(s): {', '.join(forbidden)}")
-        return _FrozenStringDict(value)
+        return value
 
 
 class SnapshotFile(ContractModel):

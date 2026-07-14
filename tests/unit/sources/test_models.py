@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timezone
 
 import pytest
@@ -97,6 +98,20 @@ def test_source_spec_rejects_snapshot_subdir_outside_repository(snapshot_subdir:
         valid_source_spec(snapshot_subdir=snapshot_subdir)
 
 
+@pytest.mark.parametrize(
+    ("field", "url"),
+    [
+        ("landing_url", "https://user:password@example.org/data"),
+        ("documentation_url", "https://example.org/docs?API_KEY=secret"),
+        ("landing_url", "https://example.org/data?access-token=secret"),
+        ("documentation_url", "https://example.org/docs?Authorization=secret"),
+    ],
+)
+def test_source_spec_rejects_credentials_in_urls(field: str, url: str) -> None:
+    with pytest.raises(ValidationError, match=field):
+        valid_source_spec(**{field: url})
+
+
 def test_transport_exposes_supported_values() -> None:
     assert {transport.value for transport in Transport} == {
         "local",
@@ -144,6 +159,32 @@ def test_request_record_keeps_non_secret_request_metadata() -> None:
     assert record.query == {"year": "2024"}
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://user:password@example.org/data",
+        "https://example.org/data?api_key=secret",
+        "https://example.org/data?TOKEN=secret",
+        "https://example.org/data?access-token=secret",
+        "https://example.org/data?password=secret",
+        "https://example.org/data?secret=secret",
+        "https://example.org/data?authorization=secret",
+    ],
+)
+def test_request_record_rejects_credentials_in_url(url: str) -> None:
+    with pytest.raises(ValidationError, match="url"):
+        RequestRecord(method="GET", url=url)
+
+
+def test_url_validation_error_does_not_log_credential_value() -> None:
+    credential = "do-not-log-this-credential"
+
+    with pytest.raises(ValidationError) as error:
+        RequestRecord(method="GET", url=f"https://example.org/data?token={credential}")
+
+    assert credential not in str(error.value)
+
+
 def test_request_record_metadata_cannot_be_mutated_after_validation() -> None:
     record = RequestRecord(
         method="GET",
@@ -156,6 +197,45 @@ def test_request_record_metadata_cannot_be_mutated_after_validation() -> None:
         record.query["key"] = "secret"
     with pytest.raises(TypeError):
         record.headers["authorization"] = "secret"
+
+
+def test_request_record_rejects_dict_descriptor_mutation_bypass() -> None:
+    record = RequestRecord(
+        method="GET",
+        url="https://example.org/data",
+        headers={"accept": "application/json"},
+    )
+
+    with pytest.raises(TypeError):
+        dict.__setitem__(record.headers, "authorization", "secret")
+
+
+def test_request_record_rejects_mapping_backing_store_reassignment() -> None:
+    record = RequestRecord(method="GET", url="https://example.org/data")
+
+    with pytest.raises((AttributeError, TypeError)):
+        setattr(record.headers, "_items", (("authorization", "secret"),))
+
+
+def test_request_record_model_copy_revalidates_updates() -> None:
+    record = RequestRecord(method="GET", url="https://example.org/data")
+
+    with pytest.raises(ValidationError, match="headers"):
+        record.model_copy(update={"headers": {"authorization": "secret"}})
+    with pytest.raises(ValidationError, match="url"):
+        record.model_copy(update={"url": "https://example.org/data?token=secret"})
+
+
+def test_request_record_immutable_mappings_serialize_as_objects() -> None:
+    record = RequestRecord(
+        method="GET",
+        url="https://example.org/data?year=2024",
+        query={"year": "2024"},
+        headers={"accept": "application/json"},
+    )
+
+    assert record.model_dump(mode="json")["headers"] == {"accept": "application/json"}
+    assert json.loads(record.model_dump_json())["query"] == {"year": "2024"}
 
 
 @pytest.mark.parametrize(
@@ -192,6 +272,17 @@ def test_snapshot_file_requires_lowercase_sha256(sha256: str) -> None:
 
 @pytest.mark.parametrize("path", ["/tmp/response.json", "../response.json", "raw/../../secret"])
 def test_snapshot_file_path_must_be_repository_relative(path: str) -> None:
+    with pytest.raises(ValidationError, match="path"):
+        SnapshotFile(path=path, sha256="a" * 64, byte_count=1)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [r"..\secret", r"raw\..\secret", r"C:\raw\response.json", r"C:raw", r"raw\file.json"],
+)
+def test_repository_relative_paths_reject_windows_forms(path: str) -> None:
+    with pytest.raises(ValidationError, match="snapshot_subdir"):
+        valid_source_spec(snapshot_subdir=path)
     with pytest.raises(ValidationError, match="path"):
         SnapshotFile(path=path, sha256="a" * 64, byte_count=1)
 
