@@ -1,9 +1,37 @@
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from copy import deepcopy
 from datetime import date
-from types import MappingProxyType
-from typing import Literal
+from typing import Any, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, HttpUrl, field_validator
+from pydantic import BaseModel, ConfigDict, HttpUrl, field_serializer, field_validator
+
+
+_Key = TypeVar("_Key")
+_Value = TypeVar("_Value")
+
+
+class _ImmutableMapping(Mapping[_Key, _Value]):
+    def __init__(self, value: Mapping[_Key, _Value]) -> None:
+        self._data = dict(value)
+
+    def __getitem__(self, key: _Key) -> _Value:
+        return self._data[key]
+
+    def __iter__(self) -> Iterator[_Key]:
+        return iter(self._data)
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Mapping):
+            return NotImplemented
+        return self._data == dict(other)
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> "_ImmutableMapping[_Key, _Value]":
+        copied = _ImmutableMapping(deepcopy(self._data, memo))
+        memo[id(self)] = copied
+        return copied
 
 
 _APPROVED_PROHIBITED_VERBS = (
@@ -265,7 +293,7 @@ class ManuscriptContracts(StrictModel):
         }
         if actual != _APPROVED_AGENTS:
             raise ValueError("agents must match approved authority exactly")
-        return MappingProxyType(dict(value))
+        return _ImmutableMapping(value)
 
     @field_validator("gates")
     @classmethod
@@ -282,4 +310,16 @@ class ManuscriptContracts(StrictModel):
         }
         if actual != _APPROVED_GATES:
             raise ValueError("gates must match approved authority exactly")
-        return MappingProxyType(dict(value))
+        return _ImmutableMapping(value)
+
+    @field_serializer("agents")
+    def serialize_agents(
+        self, value: Mapping[str, AgentRole]
+    ) -> dict[str, AgentRole]:
+        return dict(value)
+
+    @field_serializer("gates")
+    def serialize_gates(
+        self, value: Mapping[str, GateContract]
+    ) -> dict[str, GateContract]:
+        return dict(value)

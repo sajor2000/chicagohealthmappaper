@@ -1,7 +1,9 @@
 from collections.abc import Callable
 from copy import deepcopy
+import json
 from pathlib import Path
 from typing import Any
+import warnings
 
 import pytest
 from pydantic import ValidationError
@@ -141,3 +143,41 @@ def test_contracts_reject_altered_authority(
 
     with pytest.raises(ValidationError):
         ManuscriptContracts.model_validate(payload)
+
+
+def test_contracts_model_dump_json_mode_is_warning_free() -> None:
+    contracts = load_manuscript_contracts(Path(__file__).resolve().parents[3])
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        dumped = contracts.model_dump(mode="json")
+
+    assert dumped["agents"]["results_agent"]["permitted_outputs"] == [
+        "results packet"
+    ]
+    assert dumped["gates"]["M1"]["requires"] == ["S4", "S5", "S6", "S7"]
+
+
+def test_contracts_model_dump_json_returns_valid_json() -> None:
+    contracts = load_manuscript_contracts(Path(__file__).resolve().parents[3])
+
+    dumped = json.loads(contracts.model_dump_json())
+
+    assert dumped["style"]["required_measure_phrase"] == (
+        "EHR-diagnosed proportion among observed CAPriCORN adults"
+    )
+    assert set(dumped["agents"]) == set(contracts.agents)
+
+
+def test_contracts_deep_copy_remains_equal_and_immutable() -> None:
+    contracts = load_manuscript_contracts(Path(__file__).resolve().parents[3])
+
+    copied = contracts.model_copy(deep=True)
+
+    assert copied == contracts
+    assert copied is not contracts
+    assert copied.agents is not contracts.agents
+    assert copied.gates is not contracts.gates
+    for mapping, key in ((copied.agents, "results_agent"), (copied.gates, "M1")):
+        with pytest.raises(TypeError):
+            mapping[key] = mapping[key]
