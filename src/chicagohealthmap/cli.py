@@ -666,17 +666,19 @@ def verify_source(
         public_root = paths.sources / "public"
         source_root = public_root / selected_source.source_id
         root = source_root / "snapshots"
-        if not root.exists():
-            continue
         try:
             if (
                 paths.sources.is_symlink()
                 or public_root.is_symlink()
                 or source_root.is_symlink()
                 or root.is_symlink()
-                or source_root.resolve(strict=True).parent != public_root.resolve(strict=True)
-                or root.resolve(strict=True).parent != source_root.resolve(strict=True)
             ):
+                raise ValueError("public snapshot collection path escape")
+            if not root.exists():
+                continue
+            if source_root.resolve(strict=True).parent != public_root.resolve(
+                strict=True
+            ) or root.resolve(strict=True).parent != source_root.resolve(strict=True):
                 raise ValueError("public snapshot collection path escape")
             snapshots.extend(
                 (candidate, selected_source.source_id)

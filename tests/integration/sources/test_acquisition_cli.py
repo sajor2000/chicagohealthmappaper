@@ -195,3 +195,28 @@ def test_verify_rejects_symlinked_snapshots_collection_without_reading_external_
 
     assert result.exit_code != 0
     assert result.output == "Public snapshot verification failed\n"
+
+
+@pytest.mark.parametrize("broken_component", ["public", "source", "snapshots"])
+def test_verify_rejects_broken_public_snapshot_path_symlinks(
+    project: Path, tmp_path: Path, broken_component: str
+) -> None:
+    source_id = "census_tiger_2024_tract"
+    public_root = project / "sources" / "public"
+    source_root = public_root / source_id
+    snapshots = source_root / "snapshots"
+    broken_target = tmp_path / f"missing-{broken_component}"
+
+    if broken_component == "public":
+        shutil.rmtree(public_root)
+        public_root.symlink_to(broken_target, target_is_directory=True)
+    elif broken_component == "source":
+        source_root.symlink_to(broken_target, target_is_directory=True)
+    else:
+        source_root.mkdir(parents=True)
+        snapshots.symlink_to(broken_target, target_is_directory=True)
+
+    result = CliRunner().invoke(app, ["sources", "verify", "--source", source_id])
+
+    assert result.exit_code != 0
+    assert result.output == "Public snapshot verification failed\n"
