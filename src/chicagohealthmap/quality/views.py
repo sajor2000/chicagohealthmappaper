@@ -86,10 +86,11 @@ def guard_review_paths(report_path: Path, decision_path: Path, project_root: Pat
     """Confine notebook input and output to disclosure-safe repository storage."""
 
     root = project_root.resolve()
-    quality_root = (root / "outputs" / "quality").resolve()
-    if not quality_root.is_relative_to(root):
+    canonical_quality_root = root / "outputs" / "quality"
+    quality_root = canonical_quality_root.resolve()
+    if quality_root != canonical_quality_root:
         raise QualityCheckpointError(
-            "repository outputs/quality must not resolve outside the project root"
+            "repository outputs/quality must resolve to its canonical lexical location"
         )
     resolved_paths = tuple(candidate.resolve() for candidate in (report_path, decision_path))
     for resolved in resolved_paths:

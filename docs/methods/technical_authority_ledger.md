@@ -66,9 +66,10 @@ the requested authority source.
   standalone distribution would require packaging the project itself, not duplicating a
   partial dependency list in the notebook.
 - **I/O confinement:** both the checkpoint and decision paths must resolve strictly below
-  the repository's real `outputs/quality` directory. Direct external paths, the directory
-  itself, repository source/raw paths, and symlink ancestor escapes fail before a decision
-  is written.
+  the repository's real `outputs/quality` directory, and that directory must resolve to its
+  canonical lexical absolute location. Direct external paths, the directory itself,
+  repository source/raw paths, and quality-root or descendant symlink escapes fail before
+  a decision is written.
 - **Affected code:** `notebooks/01_data_review.py`,
   `src/chicagohealthmap/quality/views.py`,
   `tests/integration/test_data_review_notebook.py`.

@@ -7,6 +7,8 @@ import subprocess
 import uuid
 from pathlib import Path
 
+import pytest
+
 
 def _run_notebook(
     project_root: Path, report: Path, decision: Path
@@ -145,3 +147,43 @@ def test_data_review_notebook_rejects_symlink_output_escape(tmp_path: Path) -> N
         assert (external / "gate_3_decision.json").read_bytes() == b"symlink sentinel\n"
     finally:
         shutil.rmtree(fixture_dir)
+
+
+@pytest.mark.parametrize("quality_target", ["root", "sources"])
+def test_data_review_notebook_rejects_symlinked_quality_root(
+    tmp_path: Path, quality_target: str
+) -> None:
+    project_root = Path(__file__).parents[2]
+    fake_root = tmp_path / "fake-project"
+    fake_notebooks = fake_root / "notebooks"
+    fake_outputs = fake_root / "outputs"
+    fake_notebooks.mkdir(parents=True)
+    fake_outputs.mkdir()
+    shutil.copy2(project_root / "notebooks" / "01_data_review.py", fake_notebooks)
+    target = fake_root if quality_target == "root" else fake_root / "sources"
+    target.mkdir(exist_ok=True)
+    (fake_outputs / "quality").symlink_to(target, target_is_directory=True)
+    report = fake_outputs / "quality" / "ehr_quality.json"
+    decision = fake_outputs / "quality" / "gate_3_decision.json"
+    _write_checkpoint(report)
+    decision.write_bytes(b"internal sentinel\n")
+
+    completed = subprocess.run(
+        [
+            "uv",
+            "run",
+            str(fake_notebooks / "01_data_review.py"),
+            "--report-path",
+            str(report),
+            "--decision-path",
+            str(decision),
+        ],
+        cwd=project_root,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert completed.returncode != 0
+    assert decision.read_bytes() == b"internal sentinel\n"

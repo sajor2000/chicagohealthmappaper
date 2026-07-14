@@ -178,13 +178,23 @@ def test_review_paths_require_strict_quality_directory_containment(tmp_path: Pat
         guard_review_paths(report, report, root)
 
 
-def test_review_paths_reject_a_symlinked_quality_storage_root(tmp_path: Path) -> None:
+@pytest.mark.parametrize("target_name", ["root", "sources", "sibling", "external"])
+def test_review_paths_reject_any_symlinked_quality_storage_root(
+    tmp_path: Path, target_name: str
+) -> None:
     root = tmp_path / "project"
-    external = tmp_path / "external"
     root.mkdir()
-    external.mkdir()
-    (root / "outputs").symlink_to(external, target_is_directory=True)
+    (root / "outputs").mkdir()
+    targets = {
+        "root": root,
+        "sources": root / "sources",
+        "sibling": root / "sibling",
+        "external": tmp_path / "external",
+    }
+    target = targets[target_name]
+    target.mkdir(exist_ok=True)
+    (root / "outputs" / "quality").symlink_to(target, target_is_directory=True)
     quality = root / "outputs" / "quality"
 
-    with pytest.raises(QualityCheckpointError, match="must not resolve outside"):
+    with pytest.raises(QualityCheckpointError, match="canonical lexical location"):
         guard_review_paths(quality / "report.json", quality / "decision.json", root)
