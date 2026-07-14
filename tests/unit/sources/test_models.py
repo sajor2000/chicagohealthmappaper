@@ -256,6 +256,49 @@ def test_source_url_structured_errors_redact_raw_credentials(field: str) -> None
     assert_error_redacts_url(captured.value, raw_url, credential)
 
 
+@pytest.mark.parametrize("field", ["headers", "query"])
+@pytest.mark.parametrize("construction", ["init", "model_validate", "model_copy"])
+def test_request_mapping_structured_errors_redact_credentials(
+    field: str, construction: str
+) -> None:
+    credential = f"{field}-secret-must-not-leak"
+    mapping = {"authorization": credential} if field == "headers" else {"api_key": credential}
+    values = {"method": "GET", "url": "https://example.org/data", field: mapping}
+
+    with pytest.raises(ValidationError) as captured:
+        if construction == "init":
+            RequestRecord(**values)
+        elif construction == "model_validate":
+            RequestRecord.model_validate(values)
+        else:
+            RequestRecord(method="GET", url="https://example.org/data").model_copy(
+                update={field: mapping}
+            )
+
+    assert captured.value.errors()[0]["loc"] == (field,)
+    assert_error_redacts_url(captured.value, repr(mapping), credential)
+
+
+@pytest.mark.parametrize("construction", ["init", "model_validate", "model_copy"])
+def test_malformed_request_url_structured_errors_redact_credentials(construction: str) -> None:
+    credential = "malformed-secret-must-not-leak"
+    raw_url = f"https://[invalid?token={credential}"
+    values = {"method": "GET", "url": raw_url}
+
+    with pytest.raises(ValidationError) as captured:
+        if construction == "init":
+            RequestRecord(**values)
+        elif construction == "model_validate":
+            RequestRecord.model_validate(values)
+        else:
+            RequestRecord(method="GET", url="https://example.org/data").model_copy(
+                update={"url": raw_url}
+            )
+
+    assert captured.value.errors()[0]["loc"] == ("url",)
+    assert_error_redacts_url(captured.value, raw_url, credential)
+
+
 def test_request_record_metadata_cannot_be_mutated_after_validation() -> None:
     record = RequestRecord(
         method="GET",
@@ -314,6 +357,24 @@ def test_request_record_immutable_mappings_serialize_as_objects() -> None:
 
     assert record.model_dump(mode="json")["headers"] == {"accept": "application/json"}
     assert json.loads(record.model_dump_json())["query"] == {"year": "2024"}
+
+
+def test_request_record_deep_copy_revalidates_independent_immutable_mappings() -> None:
+    record = RequestRecord(
+        method="GET",
+        url="https://example.org/data",
+        query={"year": "2024"},
+        headers={"accept": "application/json"},
+    )
+
+    copied = record.model_copy(deep=True)
+
+    assert copied == record
+    assert copied is not record
+    assert copied.query is not record.query
+    assert copied.headers is not record.headers
+    with pytest.raises(TypeError):
+        copied.query["key"] = "secret"
 
 
 @pytest.mark.parametrize(

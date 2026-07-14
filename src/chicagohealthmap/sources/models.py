@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from copy import deepcopy
 from datetime import date, datetime
 from enum import StrEnum
 from pathlib import Path, PureWindowsPath
 from types import MappingProxyType
 from typing import Annotated, Any, Self
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
 from pydantic import (
     BaseModel,
@@ -86,14 +87,16 @@ def _is_credential_name(value: str) -> bool:
     return normalized in _CREDENTIAL_NAMES or normalized.endswith(_CREDENTIAL_NAME_SUFFIXES)
 
 
-def _credential_url_error(title: str, field_name: str, message: str) -> ValidationError:
+def _sanitized_field_error(
+    title: str, field_name: str, message: str, input_description: str
+) -> ValidationError:
     return ValidationError.from_exception_data(
         title,
         [
             {
                 "type": "value_error",
                 "loc": (field_name,),
-                "input": "<redacted credential-bearing URL>",
+                "input": f"<redacted {input_description}>",
                 "ctx": {"error": ValueError(message)},
             }
         ],
@@ -103,9 +106,19 @@ def _credential_url_error(title: str, field_name: str, message: str) -> Validati
 
 def _credential_url_message(value: Any) -> str | None:
     """Inspect a raw URL without placing it in a Pydantic validation error."""
+    raw_value = str(value)
+    raw_query = raw_value.partition("?")[2].partition("#")[0]
+    for parameter in re.split(r"[&;]", raw_query):
+        raw_name = parameter.partition("=")[0]
+        if raw_name and _is_credential_name(unquote_plus(raw_name)):
+            return "URL must not contain credential-like query parameters"
+
     try:
-        parsed = urlsplit(str(value))
+        parsed = urlsplit(raw_value)
     except (TypeError, ValueError):
+        authority = raw_value.partition("://")[2].split("/", 1)[0]
+        if "@" in authority:
+            return "URL must not contain user information"
         return None
     if parsed.username is not None or parsed.password is not None:
         return "URL must not contain user information"
@@ -125,7 +138,30 @@ def _reject_raw_credential_urls(value: Any, *, fields: tuple[str, ...], title: s
             continue
         message = _credential_url_message(value[field_name])
         if message is not None:
-            raise _credential_url_error(title, field_name, message)
+            raise _sanitized_field_error(title, field_name, message, "credential-bearing URL")
+    return value
+
+
+def _is_secret_header_name(value: str) -> bool:
+    return value.casefold() in _SECRET_HEADERS
+
+
+def _reject_raw_request_credentials(value: Any, *, title: str) -> Any:
+    """Reject all request credentials before Pydantic retains raw inputs."""
+    value = _reject_raw_credential_urls(value, fields=("url",), title=title)
+    if not isinstance(value, Mapping):
+        return value
+
+    checks = (
+        ("query", _is_credential_name, "query must not contain credential parameters"),
+        ("headers", _is_secret_header_name, "headers must not contain credential values"),
+    )
+    for field_name, is_forbidden, message in checks:
+        candidate = value.get(field_name)
+        if isinstance(candidate, Mapping) and any(is_forbidden(str(key)) for key in candidate):
+            raise _sanitized_field_error(
+                title, field_name, message, "credential-bearing request metadata"
+            )
     return value
 
 
@@ -151,10 +187,13 @@ class ContractModel(BaseModel):
 
     def model_copy(self, *, update: Mapping[str, Any] | None = None, deep: bool = False) -> Self:
         """Copy safely, revalidating every requested field update."""
-        if update is None:
-            return super().model_copy(deep=deep)
+        if update is None and not deep:
+            return super().model_copy()
         values = self.model_dump(round_trip=True)
-        values.update(update)
+        if update is not None:
+            values.update(update)
+        if deep:
+            values = deepcopy(values)
         return type(self).model_validate(values)
 
 
@@ -207,7 +246,7 @@ class RequestRecord(ContractModel):
     @model_validator(mode="before")
     @classmethod
     def reject_url_credentials(cls, value: Any) -> Any:
-        return _reject_raw_credential_urls(value, fields=("url",), title=cls.__name__)
+        return _reject_raw_request_credentials(value, title=cls.__name__)
 
     @field_validator("method")
     @classmethod
@@ -228,7 +267,7 @@ class RequestRecord(ContractModel):
     @field_validator("headers")
     @classmethod
     def reject_secret_headers(cls, value: Mapping[str, str]) -> Mapping[str, str]:
-        forbidden = sorted(key for key in value if key.lower() in _SECRET_HEADERS)
+        forbidden = sorted(key for key in value if _is_secret_header_name(key))
         if forbidden:
             raise ValueError(f"headers contain credential value(s): {', '.join(forbidden)}")
         return value
