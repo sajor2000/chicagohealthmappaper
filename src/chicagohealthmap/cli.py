@@ -17,6 +17,8 @@ from chicagohealthmap.sources.first_party import (
     ArchiveSafetyError,
     FirstPartyInventory,
     FirstPartyValidationError,
+    WebsiteArchiveExpectation,
+    WebsiteArchiveSettings,
     inventory_first_party,
     preserve_first_party,
     preserve_website_archives,
@@ -83,6 +85,65 @@ def _first_party_settings(paths: ProjectPaths) -> tuple[str, date, tuple[str, ..
         typer.echo("First-party source configuration is missing or invalid", err=True)
         raise typer.Exit(code=1) from None
     return configured_source, configured_date, tuple(raw_files)
+
+
+def _website_archive_settings(paths: ProjectPaths) -> WebsiteArchiveSettings:
+    config = _load_first_party_config(paths)
+    try:
+        raw = config["website_methods"]
+        if not isinstance(raw, dict):
+            raise ValueError
+        source_id = raw["source_id"]
+        raw_date = raw["snapshot_date"]
+        expected_archive_count = raw["expected_archive_count"]
+        expected_member_count = raw["expected_member_count"]
+        expected_duplicate_count = raw["expected_duplicate_content_count"]
+        raw_archives = raw["archives"]
+        if not isinstance(source_id, str) or source_id != WEBSITE_SOURCE_SPEC.source_id:
+            raise ValueError
+        if not isinstance(raw_date, str):
+            raise ValueError
+        snapshot_date = date.fromisoformat(raw_date)
+        if raw_date != snapshot_date.isoformat():
+            raise ValueError
+        counts = (expected_archive_count, expected_member_count, expected_duplicate_count)
+        if any(
+            isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in counts
+        ):
+            raise ValueError
+        if not isinstance(raw_archives, list) or len(raw_archives) != expected_archive_count:
+            raise ValueError
+        archive_settings: list[WebsiteArchiveExpectation] = []
+        for item in raw_archives:
+            if not isinstance(item, dict) or set(item) != {"filename", "sha256"}:
+                raise ValueError
+            filename = item["filename"]
+            digest = item["sha256"]
+            if (
+                not isinstance(filename, str)
+                or not filename
+                or Path(filename).name != filename
+                or not isinstance(digest, str)
+                or len(digest) != 64
+                or any(character not in "0123456789abcdef" for character in digest)
+            ):
+                raise ValueError
+            archive_settings.append(WebsiteArchiveExpectation(filename=filename, sha256=digest))
+        if len({archive.filename.casefold() for archive in archive_settings}) != len(
+            archive_settings
+        ):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        typer.echo("Website archive configuration is missing or invalid", err=True)
+        raise typer.Exit(code=1) from None
+    return WebsiteArchiveSettings(
+        source_id=source_id,
+        snapshot_date=snapshot_date,
+        expected_archive_count=expected_archive_count,
+        expected_member_count=expected_member_count,
+        expected_duplicate_content_count=expected_duplicate_count,
+        archives=tuple(archive_settings),
+    )
 
 
 def _print_inventory(inventory: FirstPartyInventory) -> None:
@@ -167,8 +228,16 @@ def preserve_website_archives_command(
         raise typer.BadParameter("must use ISO YYYY-MM-DD format", param_hint="--snapshot-date")
 
     paths = ProjectPaths.discover()
+    settings = _website_archive_settings(paths)
+    if parsed_snapshot_date != settings.snapshot_date:
+        raise typer.BadParameter(
+            f"must match configured snapshot date {settings.snapshot_date.isoformat()}",
+            param_hint="--snapshot-date",
+        )
     try:
-        report = preserve_website_archives(tuple(archives), paths.sources, parsed_snapshot_date)
+        report = preserve_website_archives(
+            tuple(archives), paths.sources, parsed_snapshot_date, settings
+        )
     except SnapshotExistsError:
         typer.echo(f"Snapshot already finalized for {snapshot_date}", err=True)
         raise typer.Exit(code=1) from None

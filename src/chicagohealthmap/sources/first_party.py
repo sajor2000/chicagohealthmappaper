@@ -127,6 +127,26 @@ class WebsiteArchiveReport:
     duplicate_contents: tuple[DuplicateWebsiteContent, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class WebsiteArchiveExpectation:
+    """Configured identity of one canonical website archive."""
+
+    filename: str
+    sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class WebsiteArchiveSettings:
+    """Configured identity and shape contract for the website methods snapshot."""
+
+    source_id: str
+    snapshot_date: date
+    expected_archive_count: int
+    expected_member_count: int
+    expected_duplicate_content_count: int
+    archives: tuple[WebsiteArchiveExpectation, ...]
+
+
 def is_safe_member(member: zipfile.ZipInfo) -> bool:
     """Return whether a ZIP member has one unambiguous relative destination."""
     path = PurePosixPath(member.filename)
@@ -246,49 +266,94 @@ def inspect_website_archives(archive_paths: tuple[Path, ...]) -> WebsiteArchiveR
 
 
 def preserve_website_archives(
-    archive_paths: tuple[Path, ...], sources_root: Path, snapshot_date: date
+    archive_paths: tuple[Path, ...],
+    sources_root: Path,
+    snapshot_date: date,
+    settings: WebsiteArchiveSettings,
 ) -> WebsiteArchiveReport:
-    """Copy exact archives and safely materialize their verified member inventories."""
-    if not archive_paths:
-        raise ArchiveSafetyError("at least one website archive is required")
-    archive_names = [Path(path).name for path in archive_paths]
-    if len(set(name.casefold() for name in archive_names)) != len(archive_names):
+    """Copy canonical archives, then inspect and extract only their staged bytes."""
+    if settings.source_id != WEBSITE_SOURCE_SPEC.source_id:
+        raise ArchiveSafetyError(
+            f"configured website source must be {WEBSITE_SOURCE_SPEC.source_id!r}"
+        )
+    if settings.snapshot_date != snapshot_date:
+        raise ArchiveSafetyError(
+            f"snapshot date must match configuration {settings.snapshot_date.isoformat()}"
+        )
+    if settings.expected_archive_count != len(settings.archives):
+        raise ArchiveSafetyError("configured archive count does not match archive identities")
+    if len(archive_paths) != settings.expected_archive_count:
+        raise ArchiveSafetyError(
+            f"expected {settings.expected_archive_count} archives, observed {len(archive_paths)}"
+        )
+
+    observed_names = tuple(Path(path).name for path in archive_paths)
+    expected_names = tuple(expected.filename for expected in settings.archives)
+    if observed_names != expected_names:
+        raise ArchiveSafetyError("archive filenames do not match configuration")
+    if len(set(name.casefold() for name in observed_names)) != len(observed_names):
         raise ArchiveSafetyError("duplicate archive destination")
-    report = inspect_website_archives(archive_paths)
-    inventory = {
-        "source_id": WEBSITE_SOURCE_SPEC.source_id,
-        "snapshot_date": snapshot_date.isoformat(),
-        "unsafe_members": [],
-        "archives": [asdict(record) for record in report.archives],
-        "members": [asdict(record) for record in report.members],
-        "duplicate_contents": [asdict(record) for record in report.duplicate_contents],
-    }
-    inventory_bytes = (json.dumps(inventory, indent=2, sort_keys=True) + "\n").encode()
+    for archive_path, expected in zip(archive_paths, settings.archives, strict=True):
+        if sha256_file(Path(archive_path)) != expected.sha256:
+            raise ArchiveSafetyError(
+                f"archive SHA-256 does not match configuration: {expected.filename!r}"
+            )
 
     with SnapshotWriter(sources_root, WEBSITE_SOURCE_SPEC, snapshot_date) as writer:
-        for archive_path, expected_archive in zip(archive_paths, report.archives, strict=True):
+        staged_archives: list[Path] = []
+        for archive_path, expected in zip(archive_paths, settings.archives, strict=True):
             copied = writer.copy_file(Path(archive_path), f"original/{Path(archive_path).name}")
-            if copied.sha256 != expected_archive.sha256:
+            if copied.sha256 != expected.sha256:
                 raise ArchiveSafetyError(
                     f"archive changed during preservation: {Path(archive_path).name!r}"
                 )
-        for archive_path, expected_archive in zip(archive_paths, report.archives, strict=True):
-            inspection = inspect_zip(archive_path)
-            expected_members = tuple(
-                member
-                for member in report.members
-                if member.archive_sha256 == expected_archive.sha256
+            staged_archives.append(writer.staging_path / copied.path)
+
+        report = inspect_website_archives(tuple(staged_archives))
+        if len(report.members) != settings.expected_member_count:
+            raise ArchiveSafetyError(
+                f"expected {settings.expected_member_count} website members, "
+                f"observed {len(report.members)}"
             )
-            if (
-                inspection.archive.sha256 != expected_archive.sha256
-                or inspection.members != expected_members
-            ):
+        if len(report.duplicate_contents) != settings.expected_duplicate_content_count:
+            raise ArchiveSafetyError(
+                f"expected {settings.expected_duplicate_content_count} duplicate content "
+                f"records, observed {len(report.duplicate_contents)}"
+            )
+
+        inventory = {
+            "source_id": WEBSITE_SOURCE_SPEC.source_id,
+            "snapshot_date": snapshot_date.isoformat(),
+            "unsafe_members": [],
+            "archives": [asdict(record) for record in report.archives],
+            "members": [asdict(record) for record in report.members],
+            "duplicate_contents": [asdict(record) for record in report.duplicate_contents],
+        }
+        inventory_bytes = (json.dumps(inventory, indent=2, sort_keys=True) + "\n").encode()
+        members_by_archive = {
+            archive.sha256: tuple(
+                member for member in report.members if member.archive_sha256 == archive.sha256
+            )
+            for archive in report.archives
+        }
+        for staged_archive, archive_record in zip(staged_archives, report.archives, strict=True):
+            if sha256_file(staged_archive) != archive_record.sha256:
                 raise ArchiveSafetyError(
-                    f"archive changed during preservation: {Path(archive_path).name!r}"
+                    f"staged archive changed during preservation: {archive_record.path!r}"
                 )
-            with zipfile.ZipFile(archive_path) as archive:
-                for member in inspection.members:
-                    writer.write_bytes(f"extracted/{member.path}", archive.read(member.path))
+            with zipfile.ZipFile(staged_archive) as archive:
+                for member in members_by_archive[archive_record.sha256]:
+                    content = archive.read(member.path)
+                    if (
+                        len(content) != member.byte_count
+                        or hashlib.sha256(content).hexdigest() != member.sha256
+                    ):
+                        raise ArchiveSafetyError(
+                            f"staged archive member changed during preservation: {member.path!r}"
+                        )
+                    extracted = writer.write_bytes(f"extracted/{member.path}", content)
+                    if extracted.sha256 != member.sha256:
+                        raise ArchiveSafetyError(f"extracted member hash mismatch: {member.path!r}")
         writer.write_bytes("archive_inventory.json", inventory_bytes)
         writer.finalize()
     return report
