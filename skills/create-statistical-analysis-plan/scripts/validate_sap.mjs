@@ -19,11 +19,13 @@ if (JSON.stringify(names.slice(0, 3)) !== JSON.stringify(front)) failures.push(`
 const statusValues = spec.validation?.statusValues ?? [];
 if (statusValues.length && `"${statusValues.join(',')}"`.length > 255) failures.push('validation.statusValues exceeds Excel inline-list limit of 255 characters');
 for (const annex of spec.annexes ?? []) {
-  const statusColumn = (annex.columns ?? []).find((column) => /status/i.test(column));
-  if (!statusColumn || !statusValues.length) continue;
-  for (const row of annex.rows ?? []) {
-    const value = row[statusColumn];
-    if (value && !statusValues.includes(value)) failures.push(`${annex.name} uses status outside validation.statusValues: ${value}`);
+  const statusColumns = (annex.columns ?? []).filter((column) => /status/i.test(column));
+  if (!statusColumns.length || !statusValues.length) continue;
+  for (const statusColumn of statusColumns) {
+    for (const row of annex.rows ?? []) {
+      const value = row[statusColumn];
+      if (value && !statusValues.includes(value)) failures.push(`${annex.name} ${statusColumn} uses status outside validation.statusValues: ${value}`);
+    }
   }
 }
 

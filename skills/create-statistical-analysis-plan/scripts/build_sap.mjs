@@ -155,7 +155,9 @@ for (const annex of spec.annexes ?? []) {
   styleHeader(s, 4, cols.length);
   (annex.rows ?? []).forEach((row, i) => writeRow(s, i + 5, cols, row));
   styleRows(s, 5, (annex.rows ?? []).length + 4, cols.length);
-  addStatusControls(s, cols.findIndex((c) => /status/i.test(c)), 5, (annex.rows ?? []).length + 4);
+  cols.forEach((column, columnIndex) => {
+    if (/status/i.test(column)) addStatusControls(s, columnIndex, 5, (annex.rows ?? []).length + 4);
+  });
   setWidths(s, cols.map((c) => /description|definition|decision|rationale|interpret|requirement|language|method|notes/i.test(c) ? 42 : /source|reference|file|output/i.test(c) ? 30 : 19));
   s.freezePanes.freezeRows(4);
   s.getRange(`A1:${last}${Math.max(5, (annex.rows ?? []).length + 4)}`).format.autofitRows();

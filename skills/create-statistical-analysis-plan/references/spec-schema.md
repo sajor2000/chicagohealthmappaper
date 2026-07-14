@@ -14,4 +14,4 @@ The builder accepts a UTF-8 JSON object with:
 
 Values are strings, numbers, booleans, or null. Use strings for identifiers and exact status labels. Prefer one row per atomic decision. Put URLs in explicit `Source` or `Reference` columns where possible.
 
-The workbook is rebuilt deterministically from this file. Status values must include every value used in a status column. Do not add study logic to the generic builder.
+The workbook is reproducibly rebuilt from this file with semantically and structurally equivalent sheets, values, controls, and formatting. Byte identity is not guaranteed because the workbook library may generate nondeterministic package metadata or relationship identifiers; claim deterministic bytes only after two fresh independent builds match. Status values must include every value used in a status column. Do not add study logic to the generic builder.
