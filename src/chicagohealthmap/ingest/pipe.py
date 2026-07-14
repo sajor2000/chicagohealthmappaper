@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import csv
+import math
 import os
+import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -15,6 +18,13 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from chicagohealthmap.ingest.schemas import FieldSchema, TableSchema
 
 MISSING_TOKEN = r"\N"
+INTEGER_PATTERN = re.compile(r"[+-]?[0-9]+")
+FLOAT_PATTERN = re.compile(r"[+-]?(?:(?:[0-9]+(?:\.[0-9]*)?)|(?:\.[0-9]+))(?:[eE][+-]?[0-9]+)?")
+TIMESTAMP_PATTERN = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T"
+    r"[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?"
+    r"(?:Z|[+-][0-9]{2}:[0-9]{2})"
+)
 
 
 class PipeIngestionError(ValueError):
@@ -33,15 +43,14 @@ def _parse_value(value: str, field: FieldSchema, row_number: int) -> Any:
         if field.data_type == "string":
             return value
         if field.data_type == "integer":
-            # Reject floats, whitespace, and empty values rather than silently normalizing.
-            if not value or value.strip() != value or str(int(value)) != value.lstrip("+"):
+            if INTEGER_PATTERN.fullmatch(value) is None:
                 raise ValueError
             return int(value)
         if field.data_type == "float":
-            if not value or value.strip() != value:
+            if FLOAT_PATTERN.fullmatch(value) is None:
                 raise ValueError
             parsed = float(value)
-            if not pd.notna(parsed) or parsed in (float("inf"), float("-inf")):
+            if not math.isfinite(parsed):
                 raise ValueError
             return parsed
         if field.data_type == "boolean":
@@ -49,7 +58,10 @@ def _parse_value(value: str, field: FieldSchema, row_number: int) -> Any:
                 raise ValueError
             return value == "t"
         if field.data_type == "timestamp":
-            return pd.to_datetime(value, utc=True, errors="raise")
+            if TIMESTAMP_PATTERN.fullmatch(value) is None:
+                raise ValueError
+            parsed_timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return pd.Timestamp(parsed_timestamp.astimezone(timezone.utc))
     except (TypeError, ValueError, OverflowError) as error:
         raise PipeIngestionError(
             f"invalid {field.data_type} in field {field.name!r} at row {row_number}"
@@ -138,6 +150,14 @@ def write_validated_parquet(
     snapshot_id: str,
 ) -> pd.DataFrame:
     """Validate the complete source, then atomically publish a Parquet table."""
+
+    try:
+        resolved_alias = source.resolve(strict=False) == destination.resolve(strict=False)
+        existing_alias = source.exists() and destination.exists() and source.samefile(destination)
+    except OSError as error:
+        raise PipeIngestionError("source/destination alias check failed") from error
+    if resolved_alias or existing_alias:
+        raise PipeIngestionError("source and Parquet destination alias the same file")
 
     frame = read_pipe_table(source, schema, source_id=source_id, snapshot_id=snapshot_id)
     destination.parent.mkdir(parents=True, exist_ok=True)

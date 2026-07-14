@@ -140,6 +140,49 @@ def test_duplicate_primary_key_is_rejected(tmp_path: Path) -> None:
         read_pipe_table(source, _schema(), source_id="fixture", snapshot_id="fixture_1")
 
 
+def test_duplicate_composite_primary_key_is_rejected(tmp_path: Path) -> None:
+    base = _schema()
+    fields = (
+        base.fields[0],
+        base.fields[1].model_copy(update={"nullable": False, "key_role": "primary"}),
+        *base.fields[2:],
+    )
+    schema = TableSchema(observed_rows=3, observed_field_counts=(5,), fields=fields)
+    source = _write(
+        tmp_path / "fixture.text",
+        "001|7|0.25|t|2024-01-02T03:04:05Z\n"
+        "001|8|0.25|t|2024-01-02T03:04:05Z\n"
+        "001|7|0.50|f|2024-01-03T03:04:05Z\n",
+    )
+    with pytest.raises(PipeIngestionError, match="duplicate primary key.*1, 3"):
+        read_pipe_table(source, schema, source_id="fixture", snapshot_id="fixture_1")
+
+
+@pytest.mark.parametrize("value", ["1_000", "nan", "NaN", "inf", "-Infinity"])
+def test_float_lexical_contract_rejects_nonfinite_and_python_extensions(
+    tmp_path: Path, value: str
+) -> None:
+    source = _write(tmp_path / "fixture.text", f"001|7|{value}|t|2024-01-02T03:04:05Z\n")
+    with pytest.raises(PipeIngestionError, match="invalid float"):
+        read_pipe_table(source, _schema(), source_id="fixture", snapshot_id="fixture_1")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2024-01-02",
+        "2024-01-02T03:04:05",
+        "01/02/2024 03:04:05Z",
+        "now",
+        "2024-01-02 03:04:05Z",
+    ],
+)
+def test_timestamp_requires_deterministic_zoned_iso_8601(tmp_path: Path, value: str) -> None:
+    source = _write(tmp_path / "fixture.text", f"001|7|0.25|t|{value}\n")
+    with pytest.raises(PipeIngestionError, match="invalid timestamp"):
+        read_pipe_table(source, _schema(), source_id="fixture", snapshot_id="fixture_1")
+
+
 def test_unverified_schema_is_rejected_before_source_is_read(tmp_path: Path) -> None:
     missing = tmp_path / "does-not-exist.text"
     with pytest.raises(PipeIngestionError, match="not fully verified"):
@@ -162,3 +205,41 @@ def test_parquet_is_written_only_after_validation(tmp_path: Path) -> None:
         good, _schema(), destination, source_id="fixture", snapshot_id="fixture_1"
     )
     assert pd.read_parquet(destination)["record_id"].tolist() == ["001"]
+
+
+def test_parquet_rejects_direct_source_destination_alias_without_modifying_source(
+    tmp_path: Path,
+) -> None:
+    source = _write(tmp_path / "fixture.text", "001|7|0.25|t|2024-01-02T03:04:05Z\n")
+    original = source.read_bytes()
+    with pytest.raises(PipeIngestionError, match="alias"):
+        write_validated_parquet(
+            source, _schema(), source, source_id="fixture", snapshot_id="fixture_1"
+        )
+    assert source.read_bytes() == original
+
+
+def test_parquet_rejects_resolved_symlink_alias_without_modifying_source(tmp_path: Path) -> None:
+    source = _write(tmp_path / "fixture.text", "001|7|0.25|t|2024-01-02T03:04:05Z\n")
+    destination = tmp_path / "alias.parquet"
+    destination.symlink_to(source)
+    original = source.read_bytes()
+    with pytest.raises(PipeIngestionError, match="alias"):
+        write_validated_parquet(
+            source, _schema(), destination, source_id="fixture", snapshot_id="fixture_1"
+        )
+    assert source.read_bytes() == original
+    assert destination.is_symlink()
+
+
+def test_parquet_rejects_hardlink_alias_without_modifying_source(tmp_path: Path) -> None:
+    source = _write(tmp_path / "fixture.text", "001|7|0.25|t|2024-01-02T03:04:05Z\n")
+    destination = tmp_path / "alias.parquet"
+    destination.hardlink_to(source)
+    original = source.read_bytes()
+    with pytest.raises(PipeIngestionError, match="alias"):
+        write_validated_parquet(
+            source, _schema(), destination, source_id="fixture", snapshot_id="fixture_1"
+        )
+    assert source.read_bytes() == original
+    assert destination.read_bytes() == original
