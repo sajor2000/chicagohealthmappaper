@@ -6,6 +6,7 @@ sources/**/requests/
 sources/**/extracted/
 sources/**/checksums.sha256
 sources/**/manifest.json
+sources/**/snapshots/
 
 # Derived and potentially disclosure-sensitive data.
 data/interim/
