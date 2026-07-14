@@ -283,3 +283,14 @@ def test_human_templates_freeze_budgets_displays_and_language(contracts) -> None
         assert f"`{term}`" in lexicon
     for term in contracts.style.unsupported_superlatives:
         assert f"`{term}`" in lexicon
+
+
+def test_outline_reconciles_section_envelopes_with_word_reserve(contracts) -> None:
+    root = Path(__file__).resolve().parents[3]
+    outline = (root / "docs" / "manuscript" / "outline.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert "planning envelopes" in outline
+    assert "must be edited to <=2900 words" in outline
+    assert "100 words for final edits" in outline

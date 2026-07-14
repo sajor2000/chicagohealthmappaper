@@ -1,7 +1,9 @@
 # JAMA Health Forum Original Investigation Outline
 
 This control outline is a factual shell, not authorization to draft empirical results.
-The main text has a 3000-word limit and retains at least 100 words for compliance edits.
+The section word ranges below are planning envelopes, not independent journal limits.
+The main-text draft must be edited to <=2900 words so the 3000-word limit retains
+100 words for final edits and compliance corrections.
 
 ## Front matter
 

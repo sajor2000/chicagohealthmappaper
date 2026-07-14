@@ -59,6 +59,10 @@ from chicagohealthmap.provenance.lineage import (
     verify_project_provenance,
 )
 from chicagohealthmap.manuscript.contracts import load_manuscript_contracts
+from chicagohealthmap.manuscript.audit import (
+    ManuscriptAuditError,
+    audit_manuscript_control,
+)
 from chicagohealthmap.manuscript.gates import (
     ManuscriptGateError,
     evaluate_manuscript_gates,
@@ -122,6 +126,29 @@ def manuscript_gates_command(
             "Manuscript gates failed: required authority remains blocked", err=True
         )
         raise typer.Exit(code=1)
+
+
+@manuscript_app.command("audit")
+def manuscript_audit_command(
+    control: bool = typer.Option(False, "--control"),
+) -> None:
+    """Audit manuscript-control artifacts without authorizing results."""
+    if not control:
+        raise typer.BadParameter(
+            "control audit requires --control", param_hint="--control"
+        )
+    try:
+        report = audit_manuscript_control(ProjectPaths.discover())
+    except (
+        ManuscriptAuditError,
+        OSError,
+        ValidationError,
+        yaml.YAMLError,
+        ValueError,
+    ) as error:
+        typer.echo(f"Manuscript control audit failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(json.dumps(asdict(report), indent=2, sort_keys=True))
 
 
 def _require_all(value: bool) -> None:
