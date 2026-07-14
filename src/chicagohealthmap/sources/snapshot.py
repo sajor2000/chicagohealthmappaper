@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import os
 import re
 import shutil
+import sys
 from datetime import date, datetime, timezone
 from pathlib import Path, PureWindowsPath
 from types import TracebackType
@@ -72,9 +74,18 @@ def copy_verified(source: Path, destination: Path) -> str:
     """Copy one file, fsync it, and reject a source/destination hash mismatch."""
     source = Path(source)
     destination = Path(destination)
+    try:
+        aliases_source = destination.samefile(source)
+    except FileNotFoundError:
+        aliases_source = False
+    if aliases_source:
+        raise CopyVerificationError("source and destination refer to the same file")
+
     destination.parent.mkdir(parents=True, exist_ok=True)
+    created_destination = False
     try:
         with source.open("rb") as source_handle, destination.open("xb") as destination_handle:
+            created_destination = True
             shutil.copyfileobj(source_handle, destination_handle, length=HASH_CHUNK_SIZE)
             destination_handle.flush()
             os.fsync(destination_handle.fileno())
@@ -87,12 +98,15 @@ def copy_verified(source: Path, destination: Path) -> str:
         _fsync_directory(destination.parent)
         return destination_hash
     except BaseException:
-        destination.unlink(missing_ok=True)
-        _fsync_directory(destination.parent)
+        if created_destination:
+            destination.unlink(missing_ok=True)
+            _fsync_directory(destination.parent)
         raise
 
 
 def _relative_snapshot_path(value: str) -> Path:
+    if any(character in value for character in ("\r", "\n", "\0")):
+        raise ValueError("snapshot file path must be checksum-safe and contain no CR, LF, or NUL")
     path = Path(value)
     windows_path = PureWindowsPath(value)
     if (
@@ -105,6 +119,50 @@ def _relative_snapshot_path(value: str) -> Path:
     ):
         raise ValueError("snapshot file path must be repository-relative")
     return path
+
+
+def _publish_no_replace(source: Path, destination: Path) -> None:
+    """Atomically rename a directory without replacing ``destination``.
+
+    Darwin and Linux expose native exclusive-rename operations. Other platforms fail closed
+    rather than falling back to a check-then-rename sequence that could clobber a racing writer.
+    """
+    library = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin":
+        rename = library.renameatx_np
+        rename.argtypes = [
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_uint,
+        ]
+        rename.restype = ctypes.c_int
+        result = rename(-2, os.fsencode(source), -2, os.fsencode(destination), 0x00000004)
+    elif sys.platform.startswith("linux"):
+        try:
+            rename = library.renameat2
+        except AttributeError as error:
+            raise SnapshotError(
+                "atomic no-replace publication is unavailable on this Linux libc"
+            ) from error
+        rename.argtypes = [
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_uint,
+        ]
+        rename.restype = ctypes.c_int
+        result = rename(-100, os.fsencode(source), -100, os.fsencode(destination), 0x00000001)
+    else:
+        raise SnapshotError(
+            f"atomic no-replace publication is unsupported on platform {sys.platform!r}"
+        )
+
+    if result != 0:
+        error_number = ctypes.get_errno()
+        raise OSError(error_number, os.strerror(error_number), destination)
 
 
 class SnapshotWriter:
@@ -146,12 +204,19 @@ class SnapshotWriter:
         self.snapshots_root.mkdir(parents=True, exist_ok=True)
         self.staging_path = self.staging_root / str(uuid4())
         self.staging_path.mkdir()
-        _fsync_directory(self.staging_root)
-        _fsync_directory(self.source_root)
-
-        self._started_at = datetime.now(timezone.utc)
-        self._files: dict[str, SnapshotFile] = {}
-        self._finalized = False
+        try:
+            _fsync_directory(self.staging_root)
+            _fsync_directory(self.source_root)
+            self._started_at = datetime.now(timezone.utc)
+            self._files: dict[str, SnapshotFile] = {}
+            self._finalized = False
+        except BaseException:
+            shutil.rmtree(self.staging_path)
+            try:
+                _fsync_directory(self.staging_root)
+            except OSError:
+                pass
+            raise
 
     def __enter__(self) -> SnapshotWriter:
         return self
@@ -235,9 +300,12 @@ class SnapshotWriter:
             _fsync_staging_tree(self.staging_path)
             if self.final_path.exists():
                 raise SnapshotExistsError(f"snapshot already finalized: {self.final_path}")
-            os.rename(self.staging_path, self.final_path)
+            _publish_no_replace(self.staging_path, self.final_path)
             _fsync_directory(self.snapshots_root)
             _fsync_directory(self.source_root)
+        except FileExistsError as error:
+            self.cleanup()
+            raise SnapshotExistsError(f"snapshot already finalized: {self.final_path}") from error
         except BaseException:
             self.cleanup()
             raise
