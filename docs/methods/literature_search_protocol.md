@@ -120,3 +120,23 @@ Gate 2 remains open pending investigator screening of all 1,178 records,
 full-text expansion for included/background records, comparator and novelty
 adjudication, and acceptance of the evidence matrix. No modeling or novelty
 claim is authorized by this checkpoint.
+
+## Gate 2 audit command
+
+The frozen 2026-07-14 evidence checkpoint can be re-audited without advancing
+the gate:
+
+```bash
+uv run chicagohealthmap evidence audit --gate 2 --snapshot-date 2026-07-14
+```
+
+The command validates the PubMed, Paperclip, and tool-failure artifacts and
+reports the open blockers in deterministic JSON. It also checks the concise
+Tavily-discovered official ChicagoHealthMap glossary artifact at
+`sources/literature/web/snapshots/2026-07-14/chicagohealthmap_data_glossary.json`;
+that artifact records the first-party methods source for capture rate,
+tract geography, small-cell suppression, standardized mean difference, and the
+capture-rate metric. `--check` intentionally exits nonzero while Gate 2 remains
+pending investigator screening, full-text expansion, comparator and novelty
+adjudication, current official/gray-literature update, and evidence-matrix
+acceptance.

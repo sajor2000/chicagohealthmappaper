@@ -17,6 +17,7 @@ from chicagohealthmap.external.normalize import (
 )
 from chicagohealthmap.pipeline import RebuildError, rebuild_through_phase_4
 from chicagohealthmap.ingest.schemas import SchemaContractError, load_schema_catalog
+from chicagohealthmap.literature.audit import EvidenceAuditError, audit_gate_2_evidence
 from chicagohealthmap.sources.first_party import (
     SOURCE_ID,
     SNAPSHOT_SUBDIR,
@@ -79,11 +80,13 @@ ehr_app = typer.Typer(no_args_is_help=True)
 external_app = typer.Typer(no_args_is_help=True)
 provenance_app = typer.Typer(no_args_is_help=True)
 manuscript_app = typer.Typer(no_args_is_help=True)
+evidence_app = typer.Typer(no_args_is_help=True)
 app.add_typer(sources_app, name="sources")
 app.add_typer(ehr_app, name="ehr")
 app.add_typer(external_app, name="external")
 app.add_typer(provenance_app, name="provenance")
 app.add_typer(manuscript_app, name="manuscript")
+app.add_typer(evidence_app, name="evidence")
 
 
 @app.callback()
@@ -94,6 +97,27 @@ def main() -> None:
 @app.command()
 def version() -> None:
     typer.echo(f"chicagohealthmap {__version__}")
+
+
+@evidence_app.command("audit")
+def evidence_audit_command(
+    gate: int = typer.Option(..., "--gate"),
+    snapshot_date: str = typer.Option(..., "--snapshot-date"),
+    check: bool = typer.Option(False, "--check"),
+) -> None:
+    """Audit frozen literature/evidence artifacts without authorizing analysis."""
+
+    if gate != 2:
+        raise typer.BadParameter("only --gate 2 is currently supported")
+    try:
+        report = audit_gate_2_evidence(ProjectPaths.discover().root, snapshot_date)
+    except (EvidenceAuditError, OSError, ValidationError, yaml.YAMLError, ValueError) as error:
+        typer.echo(f"Evidence audit failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(json.dumps(report.to_jsonable(), indent=2, sort_keys=True))
+    if check and report.status != "passed":
+        typer.echo("Evidence audit check failed: Gate 2 remains open", err=True)
+        raise typer.Exit(code=1)
 
 
 @app.command("rebuild")
