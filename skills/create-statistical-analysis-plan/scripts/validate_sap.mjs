@@ -16,6 +16,17 @@ const names = wb.worksheets.items.map((s) => s.name);
 const front = ['Overview', 'Outputs', 'Master Variables'];
 if (JSON.stringify(names.slice(0, 3)) !== JSON.stringify(front)) failures.push(`first sheets must be ${front.join(', ')}`);
 
+const statusValues = spec.validation?.statusValues ?? [];
+if (statusValues.length && `"${statusValues.join(',')}"`.length > 255) failures.push('validation.statusValues exceeds Excel inline-list limit of 255 characters');
+for (const annex of spec.annexes ?? []) {
+  const statusColumn = (annex.columns ?? []).find((column) => /status/i.test(column));
+  if (!statusColumn || !statusValues.length) continue;
+  for (const row of annex.rows ?? []) {
+    const value = row[statusColumn];
+    if (value && !statusValues.includes(value)) failures.push(`${annex.name} uses status outside validation.statusValues: ${value}`);
+  }
+}
+
 const headers = {
   Overview: ['Analysis', 'Claim', 'Unit of Analysis', 'Data File(s)', 'Analysis Question', 'Primary Method', 'Secondary Methods', 'Site Script'],
   Outputs: ['Output File', 'Subfolder', 'Dataset / Cohort Scope', 'Script Section', 'Contents', 'Role at Coordinating Center', 'Interpretation'],

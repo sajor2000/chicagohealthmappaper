@@ -74,9 +74,13 @@ function addStatusControls(sheet, columnIndex, startRow, endRow) {
   const range = sheet.getRange(`${letter}${startRow}:${letter}${endRow}`);
   range.dataValidation = { rule: { type: 'list', values: spec.validation?.statusValues ?? DEFAULT_STATUS_VALUES } };
   range.conditionalFormats.add('containsText', { text: 'NOT PASSED', format: { fill: '#F4CCCC', font: { bold: true, color: '#9C0006' } } });
+  range.conditionalFormats.add('containsText', { text: 'Blocked', format: { fill: '#F4CCCC', font: { bold: true, color: '#9C0006' } } });
   range.conditionalFormats.add('containsText', { text: 'PENDING', format: { fill: '#FFF2CC', font: { color: '#7F6000' } } });
   range.conditionalFormats.add('containsText', { text: 'Pending', format: { fill: '#FFF2CC', font: { color: '#7F6000' } } });
+  range.conditionalFormats.add('containsText', { text: 'Open', format: { fill: '#FFF2CC', font: { color: '#7F6000' } } });
+  range.conditionalFormats.add('containsText', { text: 'Recheck', format: { fill: '#FFF2CC', font: { color: '#7F6000' } } });
   range.conditionalFormats.add('containsText', { text: 'Fixed', format: { fill: '#E2F0D9', font: { bold: true, color: '#006100' } } });
+  range.conditionalFormats.add('containsText', { text: 'Complete', format: { fill: '#E2F0D9', font: { bold: true, color: '#006100' } } });
 }
 
 {

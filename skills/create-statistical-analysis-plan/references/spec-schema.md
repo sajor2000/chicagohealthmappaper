@@ -10,7 +10,7 @@ The builder accepts a UTF-8 JSON object with:
 - `variables`: rows with fixed Master Variables fields, every analysis column, and `Notes / Resolved Decisions`.
 - `annexes`: array of `{name, title, note, columns, rows}`. Sheet names must be unique and at most 31 characters.
 - `validation.requiredAnnexes`: annex names that must exist.
-- `validation.statusValues`: controlled vocabulary applied as Excel list validation to every annex column whose header contains `Status`.
+- `validation.statusValues`: controlled vocabulary applied as Excel list validation to every annex column whose header contains `Status`; its quoted comma-separated serialization must not exceed Excel's 255-character inline-list limit.
 
 Values are strings, numbers, booleans, or null. Use strings for identifiers and exact status labels. Prefer one row per atomic decision. Put URLs in explicit `Source` or `Reference` columns where possible.
 
