@@ -11,9 +11,12 @@ amendment_policy:
     - status
     - frozen_on
     - amendment_reason
-  appended_version_required_fields:
     - approved_by
     - screening_phase
+  nullable_exceptions:
+    approved_by:
+      version: 1
+      approval_status: initial_prespecified_freeze
 queries:
   - id: ehr_public_health
     purpose: Resource and informatics precedents

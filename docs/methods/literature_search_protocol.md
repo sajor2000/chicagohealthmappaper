@@ -33,7 +33,10 @@ original query. Every appended version must identify the approval record in
 `after_screening_started`. The initial prespecified freeze uses
 `approval_status: initial_prespecified_freeze` and a null `approved_by`, because
 no later amendment approval occurred; it records `screening_phase:
-before_screening`. Thus the amendment history states who approved each actual
+before_screening`. The null is the only policy exception: every version record
+must otherwise contain nonempty `version`, `query`, `status`, `frozen_on`,
+`amendment_reason`, `approved_by`, and `screening_phase` fields. Thus the
+amendment history states who approved each actual
 change and whether it occurred before or after screening began without
 inventing an approver for the initial freeze.
 
