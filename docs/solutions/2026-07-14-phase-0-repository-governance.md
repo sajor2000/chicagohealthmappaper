@@ -6,7 +6,8 @@ Engineering Phase 0 needed a trustworthy foundation for later scientific pipelin
 confusing infrastructure readiness with research readiness. The repository initially lacked a
 locked Python package and test convention, canonical project paths, strict source/provenance
 contracts, and a write-once raw-snapshot primitive. It also needed an explicit boundary preventing
-credentials from entering persistable request metadata or validation errors.
+tested credential categories from entering persistable request metadata or appearing in validation
+errors.
 
 ## Evidence
 
@@ -15,9 +16,10 @@ credentials from entering persistable request metadata or validation errors.
   and full-suite GREEN states.
 - `3dcb952` introduced repository-root discovery, canonical source/data/output paths, and strict,
   frozen source, request, file, and snapshot-manifest models. `e52e099`, `35dff8b`, and `939f803`
-  successively hardened cross-platform paths, credential detection, immutable request mappings,
-  revalidated copies, and secret redaction in string, structured, and JSON validation errors. Task
-  2's report records each regression test failing before its corresponding fix.
+  successively hardened cross-platform paths, name-based credential detection, immutable request
+  mappings, revalidated copies, and redaction of tested secret-bearing inputs in string, structured,
+  and JSON validation errors. Task 2's report records each regression test failing before its
+  corresponding fix.
 - `3d7aa61` added staged snapshot writing, streaming SHA-256 verification, fsync-backed metadata,
   and atomic finalization. `a1aeda4` hardened same-file and hardlink handling, destination cleanup,
   initialization cleanup, checksum-safe paths, and native no-replace publication. Task 3's report
@@ -33,13 +35,14 @@ credentials from entering persistable request metadata or validation errors.
 - Derive all working paths from one resolved repository root. `CHICAGOHEALTHMAP_ROOT` is the sole
   explicit override; discovery otherwise walks to the nearest `pyproject.toml` and creates no
   directories.
-- Treat source identity, acquisition authority, credential-free request metadata, checksums, file
-  counts, timestamps, and validation status as strict immutable contracts. Reject extra fields,
-  traversal and cross-platform absolute-path forms, credential-bearing URLs or mappings, and
-  non-ISO snapshot dates before persistence.
-- Keep secrets out of persisted provenance and out of normal, structured, and JSON error
-  representations. Validate model updates and deep copies through the same contract boundary used
-  for initial construction.
+- Treat source identity, acquisition authority, request metadata, checksums, file counts,
+  timestamps, and validation status as strict immutable contracts. Reject extra fields, traversal
+  and cross-platform absolute-path forms, forbidden header names, normalized credential-like query
+  names, URL userinfo, tested credential markers in malformed URLs, and non-ISO snapshot dates
+  before persistence.
+- Redact inputs rejected by those tested credential categories from normal, structured, and JSON
+  error representations. Validate model updates and deep copies through the same contract boundary
+  used for initial construction.
 - Build raw snapshots in UUID staging directories, verify copied bytes, write manifests and
   checksums, fsync the staged tree, and publish with a native atomic no-replace operation. Refuse an
   existing date and fail closed where an exclusive atomic primitive is unavailable.
@@ -53,11 +56,13 @@ conventions, and immutable snapshot primitives.
 
 - Ad hoc current-working-directory paths were rejected because they make execution location part of
   the pipeline's behavior.
-- Mutable dictionaries inside frozen models were rejected because callers could add credentials
-  after validation. A custom tuple-backed mapping was also rejected after review exposed a
-  replaceable backing slot; copied `MappingProxyType` values provide a narrower public boundary.
-- Relying only on Pydantic's normal string-error hiding was rejected because raw secrets could still
-  appear in structured `errors()` and JSON output. Sanitized pre-validation errors are required.
+- Mutable dictionaries inside frozen models were rejected because callers could add forbidden
+  header names or credential-like query names after validation. A custom tuple-backed mapping was
+  also rejected after review exposed a replaceable backing slot; copied `MappingProxyType` values
+  provide a narrower public boundary.
+- Relying only on Pydantic's normal string-error hiding was rejected because tested secret-bearing
+  inputs could still appear in structured `errors()` and JSON output. Sanitized pre-validation
+  errors are required for the tested rejected categories.
 - A check-then-rename fallback was rejected because it cannot guarantee no-replace publication
   under concurrency. Unsupported platforms raise instead of silently weakening immutability.
 - Committing raw snapshots or generated data was rejected because reproducibility metadata and
@@ -97,6 +102,10 @@ files; the lock and whitespace checks produced no errors.
 - SAP freeze has not passed, and confirmatory analysis is not authorized.
 - No analysis gate has passed. These foundations do not validate estimands, models, diagnostics,
   results, causal claims, or population-prevalence claims.
+- Credential detection is name-based and limited to the forbidden header names, normalized
+  credential-like query names, URL userinfo, and malformed-URL markers covered by the contracts and
+  tests. A future credential using an unrecognized name requires a central policy update; arbitrary
+  opaque URL path or fragment content is not classified as credential material.
 - Native atomic no-replace publication currently supports Darwin and Linux. Other platforms fail
   closed, and deliberate Python reflection or memory-level mutation remains outside the validated
   public model boundary.
