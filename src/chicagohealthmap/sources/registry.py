@@ -11,7 +11,14 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import yaml  # type: ignore[import-untyped]
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
+from pydantic import Field, HttpUrl, field_validator, model_validator
+
+from chicagohealthmap.sources.models import (
+    ContractModel,
+    ImmutableStringMapping,
+    _reject_raw_credential_urls,
+    _reject_raw_request_credentials,
+)
 
 
 REQUIRED_SOURCE_IDS = {
@@ -32,36 +39,45 @@ REQUIRED_SOURCE_IDS = {
 }
 
 _IDENTIFIER = re.compile(r"^[a-z0-9_]+$")
-_CREDENTIAL_NAMES = {
-    "apikey",
-    "apitoken",
-    "authorization",
-    "clientsecret",
-    "credential",
-    "key",
-    "password",
-    "privatekey",
-    "secret",
-    "secretkey",
-    "subscriptionkey",
-    "token",
-    "accesstoken",
-    "xapikey",
+_SOURCE_ALLOWED_DOMAINS: dict[str, frozenset[str]] = {
+    "chicago_health_atlas_life_expectancy": frozenset({"chicagohealthatlas.org"}),
+    "chicago_health_atlas_mortality": frozenset({"chicagohealthatlas.org"}),
+    "census_acs_2019_5y": frozenset({"api.census.gov", "www.census.gov", "www2.census.gov"}),
+    "census_acs_2022_5y": frozenset({"api.census.gov", "www.census.gov", "www2.census.gov"}),
+    "census_acs_2024_5y": frozenset({"api.census.gov", "www.census.gov", "www2.census.gov"}),
+    "census_tiger_2019_tract": frozenset({"www.census.gov", "www2.census.gov"}),
+    "census_tiger_2020_tract": frozenset({"www.census.gov", "www2.census.gov"}),
+    "census_tiger_2023_tract": frozenset({"www.census.gov", "www2.census.gov"}),
+    "census_tiger_2024_tract": frozenset({"www.census.gov", "www2.census.gov"}),
+    "cdc_places_current_tract": frozenset({"data.cdc.gov"}),
+    "cdc_svi_2022_tract": frozenset({"svi.cdc.gov", "www.atsdr.cdc.gov"}),
+    "hrsa_health_centers_current": frozenset({"data.hrsa.gov", "gisportal.hrsa.gov"}),
+    "chicago_community_areas_current": frozenset({"data.cityofchicago.org"}),
+    "metopio_catalog": frozenset({"metop.io"}),
 }
 
 
-def _normalized_name(value: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", value.casefold())
+def _host_matches(host: str | None, allowed_domain: str) -> bool:
+    if host is None:
+        return False
+    normalized = host.rstrip(".").casefold()
+    allowed = allowed_domain.rstrip(".").casefold()
+    return normalized == allowed or normalized.endswith(f".{allowed}")
 
 
-class RegistryModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+class RegistryModel(ContractModel):
+    """Registry contract with validated copy behavior and frozen nested fields."""
 
 
 class RequestSpec(RegistryModel):
     method: str = "GET"
     url: HttpUrl
-    parameters: dict[str, str] = Field(default_factory=dict)
+    parameters: ImmutableStringMapping = Field(default_factory=dict)
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_raw_credentials(cls, value: Any) -> Any:
+        return _reject_raw_request_credentials(value, title=cls.__name__)
 
     @field_validator("method")
     @classmethod
@@ -70,21 +86,17 @@ class RequestSpec(RegistryModel):
             raise ValueError("registry requests must use GET")
         return "GET"
 
-    @field_validator("parameters")
-    @classmethod
-    def parameters_are_credential_free(cls, value: dict[str, str]) -> dict[str, str]:
-        for name in value:
-            normalized = _normalized_name(name)
-            if normalized in _CREDENTIAL_NAMES or normalized.endswith("token"):
-                raise ValueError("request parameters must not contain credentials")
-        return value
-
 
 class FallbackSpec(RegistryModel):
     policy: str
     status: str
     reason: str
     url: HttpUrl | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_unsafe_url(cls, value: Any) -> Any:
+        return _reject_raw_credential_urls(value, fields=("url",), title=cls.__name__)
 
 
 class VerificationSpec(RegistryModel):
@@ -94,6 +106,11 @@ class VerificationSpec(RegistryModel):
     notes: str
     ref_mcp_status: str
     tavily_status: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_unsafe_urls(cls, value: Any) -> Any:
+        return _reject_raw_credential_urls(value, fields=("evidence_urls",), title=cls.__name__)
 
     @field_validator("status")
     @classmethod
@@ -120,11 +137,21 @@ class RegistrySource(RegistryModel):
     license: str
     access_date: date
     citation: str
+    citation_url: HttpUrl
     expected_grain: str
     primary_key: tuple[str, ...]
     request: RequestSpec
     fallback: FallbackSpec
     verification: VerificationSpec
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_unsafe_urls(cls, value: Any) -> Any:
+        return _reject_raw_credential_urls(
+            value,
+            fields=("landing_url", "documentation_url", "endpoint_url", "citation_url"),
+            title=cls.__name__,
+        )
 
     @field_validator(
         "organization",
@@ -159,12 +186,28 @@ class RegistrySource(RegistryModel):
         return value
 
     @model_validator(mode="after")
-    def endpoint_and_domain_are_consistent(self) -> RegistrySource:
+    def urls_use_frozen_authoritative_domains(self) -> RegistrySource:
+        allowed_domains = _SOURCE_ALLOWED_DOMAINS.get(self.source_id)
+        if allowed_domains is None or self.official_domain not in allowed_domains:
+            raise ValueError("source does not declare a frozen authoritative domain")
         endpoint_host = urlsplit(str(self.endpoint_url)).hostname
-        if endpoint_host != self.official_domain:
-            raise ValueError("official_domain must equal the endpoint hostname")
+        if not _host_matches(endpoint_host, self.official_domain):
+            raise ValueError("endpoint URL does not use the declared authoritative domain")
         if self.request.url != self.endpoint_url:
             raise ValueError("request URL must equal endpoint_url")
+        urls = (
+            self.landing_url,
+            self.documentation_url,
+            self.endpoint_url,
+            self.citation_url,
+            self.request.url,
+            *(() if self.fallback.url is None else (self.fallback.url,)),
+            *self.verification.evidence_urls,
+        )
+        for url in urls:
+            hostname = urlsplit(str(url)).hostname
+            if not any(_host_matches(hostname, domain) for domain in allowed_domains):
+                raise ValueError("source URL does not use an authoritative domain")
         return self
 
     def to_review_row(self) -> dict[str, str]:

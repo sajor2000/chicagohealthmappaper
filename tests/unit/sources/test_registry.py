@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -62,6 +63,7 @@ def test_every_source_has_complete_acquisition_contract(registry: SourceRegistry
         assert source.license
         assert source.access_date.isoformat() == "2026-07-14"
         assert source.citation
+        assert source.citation_url
         assert source.expected_grain
         assert source.primary_key
         assert source.request.method == "GET"
@@ -79,6 +81,9 @@ def test_urls_use_declared_authoritative_domains(registry: SourceRegistry) -> No
             source.landing_url,
             source.documentation_url,
             source.endpoint_url,
+            source.citation_url,
+            source.request.url,
+            *(() if source.fallback.url is None else (source.fallback.url,)),
             *source.verification.evidence_urls,
         ):
             hostname = urlsplit(str(url)).hostname
@@ -153,6 +158,127 @@ def test_request_credentials_are_rejected(registry: SourceRegistry) -> None:
     payload["sources"][0]["request"]["parameters"]["api_key"] = "secret"
     with pytest.raises(ValidationError):
         SourceRegistry.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    "credential_name",
+    (
+        "api-key",
+        "API_KEY",
+        "auth.token",
+        "client_secret",
+        "session-cookie",
+        "database_password",
+        "oauth_authorization",
+    ),
+)
+def test_request_credential_variants_are_rejected_and_redacted(
+    registry: SourceRegistry, credential_name: str
+) -> None:
+    secret = "reviewer-secret-value-92741"
+    payload = registry.model_dump(mode="json")
+    payload["sources"][0]["request"]["parameters"][credential_name] = secret
+
+    with pytest.raises(ValidationError) as captured:
+        SourceRegistry.model_validate(payload)
+
+    rendered = "\n".join(
+        (
+            str(captured.value),
+            json.dumps(captured.value.errors(), default=str),
+            captured.value.json(),
+        )
+    )
+    assert secret not in rendered
+
+
+@pytest.mark.parametrize(
+    "malicious_url",
+    (
+        "https://alice:reviewer-secret-value-92741@chicagohealthatlas.org/",
+        "https://chicagohealthatlas.org/?Client_Secret=reviewer-secret-value-92741",
+        "https://chicagohealthatlas.org/%2e%2e/private",
+        "https://chicagohealthatlas.org/safe%5c..%5cprivate",
+        "https://chicagohealthatlas.org/%00private",
+    ),
+)
+def test_all_registry_url_locations_reject_unsafe_values_without_leaking(
+    registry: SourceRegistry, malicious_url: str
+) -> None:
+    secret = "reviewer-secret-value-92741"
+    mutation_paths = (
+        ("landing_url",),
+        ("documentation_url",),
+        ("endpoint_url",),
+        ("citation_url",),
+        ("request", "url"),
+        ("fallback", "url"),
+        ("verification", "evidence_urls"),
+    )
+    for mutation_path in mutation_paths:
+        payload = registry.model_dump(mode="json")
+        source = payload["sources"][0]
+        if mutation_path == ("verification", "evidence_urls"):
+            source["verification"]["evidence_urls"] = [malicious_url]
+        elif len(mutation_path) == 1:
+            source[mutation_path[0]] = malicious_url
+            if mutation_path == ("endpoint_url",):
+                source["request"]["url"] = malicious_url
+        else:
+            source[mutation_path[0]][mutation_path[1]] = malicious_url
+            if mutation_path == ("request", "url"):
+                source["endpoint_url"] = malicious_url
+
+        with pytest.raises(ValidationError) as captured:
+            SourceRegistry.model_validate(payload)
+        rendered = "\n".join(
+            (
+                str(captured.value),
+                json.dumps(captured.value.errors(), default=str),
+                captured.value.json(),
+            )
+        )
+        assert secret not in rendered
+
+
+def test_source_identity_cannot_relabel_unofficial_domains(registry: SourceRegistry) -> None:
+    payload = registry.model_dump(mode="json")
+    source = payload["sources"][0]
+    evil_url = "https://evil.example/data"
+    source["official_domain"] = "evil.example"
+    for field in ("landing_url", "documentation_url", "endpoint_url", "citation_url"):
+        source[field] = evil_url
+    source["request"]["url"] = evil_url
+    source["fallback"]["url"] = evil_url
+    source["verification"]["evidence_urls"] = [evil_url]
+
+    with pytest.raises(ValidationError, match="authoritative domain"):
+        SourceRegistry.model_validate(payload)
+
+
+def test_unofficial_landing_url_is_rejected(registry: SourceRegistry) -> None:
+    payload = registry.model_dump(mode="json")
+    payload["sources"][0]["landing_url"] = "https://evil.example/official-looking-page"
+    with pytest.raises(ValidationError, match="authoritative domain"):
+        SourceRegistry.model_validate(payload)
+
+
+def test_nested_registry_collections_are_deeply_immutable(registry: SourceRegistry) -> None:
+    candidate = SourceRegistry.model_validate(registry.model_dump(mode="json"))
+    with pytest.raises(TypeError):
+        candidate.sources[0].request.parameters["api_key"] = "reviewer-secret-value-92741"
+    with pytest.raises(AttributeError):
+        candidate.sources[0].verification.evidence_urls.append("https://evil.example")
+
+
+def test_model_copy_revalidates_nested_security_contracts(registry: SourceRegistry) -> None:
+    request = registry.sources[0].request
+    with pytest.raises(ValidationError):
+        request.model_copy(update={"parameters": {"client-secret": "reviewer-secret-value-92741"}})
+
+    source = registry.sources[0]
+    with pytest.raises(ValidationError, match="authoritative domain"):
+        source.model_copy(update={"landing_url": "https://evil.example"})
 
 
 def test_matrix_ids_equal_yaml_ids_and_bytes_are_deterministic(registry: SourceRegistry) -> None:

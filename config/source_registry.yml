@@ -17,6 +17,7 @@ sources:
     license: Public access confirmed; API metadata does not state a redistribution license, so raw redistribution requires terms review.
     access_date: 2026-07-14
     citation: Chicago Health Atlas. Life expectancy (VRLE); originating source Illinois Department of Public Health Death Certificate Data Files. Accessed July 14, 2026.
+    citation_url: https://chicagohealthatlas.org/indicators/VRLE
     expected_grain: community area × annual period × population stratum
     primary_key: [g, l, a, p, d]
     request:
@@ -52,6 +53,7 @@ sources:
     license: Public access confirmed; API metadata does not state a redistribution license, so raw redistribution requires terms review.
     access_date: 2026-07-14
     citation: Chicago Health Atlas. All-cause mortality rate (VRDTHR); originating source Illinois Department of Public Health Death Certificate Data Files. Accessed July 14, 2026.
+    citation_url: https://chicagohealthatlas.org/indicators/VRDTHR
     expected_grain: community area × five-year period × population stratum
     primary_key: [g, l, a, p, d]
     request:
@@ -86,6 +88,7 @@ sources:
     license: United States government statistical data; cite the Census Bureau and exact release/table.
     access_date: 2026-07-14
     citation: U.S. Census Bureau. 2019 American Community Survey 5-Year Detailed Tables, tables B01001, B03002, B15003, B17001, B19013, B23025, B25044, and B27001.
+    citation_url: https://www.census.gov/data/developers/data-sets/acs-5year/2019.html
     expected_grain: tract × ACS detailed-table cell
     primary_key: [GEO_ID, table_id, variable]
     request:
@@ -120,6 +123,7 @@ sources:
     license: United States government statistical data; cite the Census Bureau and exact release/table.
     access_date: 2026-07-14
     citation: U.S. Census Bureau. 2022 American Community Survey 5-Year Detailed Tables, tables B01001, B03002, B15003, B17001, B19013, B23025, B25044, and B27001.
+    citation_url: https://www.census.gov/data/developers/data-sets/acs-5year/2022.html
     expected_grain: tract × ACS detailed-table cell
     primary_key: [GEO_ID, table_id, variable]
     request:
@@ -154,6 +158,7 @@ sources:
     license: United States government statistical data; cite the Census Bureau and exact release/table.
     access_date: 2026-07-14
     citation: U.S. Census Bureau. 2024 American Community Survey 5-Year Detailed Tables, tables B01001, B03002, B15003, B17001, B19013, B23025, B25044, and B27001.
+    citation_url: https://www.census.gov/data/developers/data-sets/acs-5year/2024.html
     expected_grain: tract × ACS detailed-table cell
     primary_key: [GEO_ID, table_id, variable]
     request:
@@ -188,6 +193,7 @@ sources:
     license: United States government geographic data; cite the Census Bureau and exact vintage.
     access_date: 2026-07-14
     citation: U.S. Census Bureau. 2019 TIGER/Line Shapefiles, Illinois Census Tracts.
+    citation_url: https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2019.html
     expected_grain: one geometry per 2019 Illinois tract GEOID
     primary_key: [GEOID]
     request: {method: GET, url: https://www2.census.gov/geo/tiger/TIGER2019/TRACT/tl_2019_17_tract.zip, parameters: {}}
@@ -209,6 +215,7 @@ sources:
     license: United States government geographic data; cite the Census Bureau and exact vintage.
     access_date: 2026-07-14
     citation: U.S. Census Bureau. 2020 TIGER/Line Shapefiles, Illinois Census Tracts.
+    citation_url: https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2020.html
     expected_grain: one geometry per 2020 Illinois tract GEOID
     primary_key: [GEOID]
     request: {method: GET, url: https://www2.census.gov/geo/tiger/TIGER2020/TRACT/tl_2020_17_tract.zip, parameters: {}}
@@ -230,6 +237,7 @@ sources:
     license: United States government geographic data; cite the Census Bureau and exact vintage.
     access_date: 2026-07-14
     citation: U.S. Census Bureau. 2023 TIGER/Line Shapefiles, Illinois Census Tracts.
+    citation_url: https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2023.html
     expected_grain: one geometry per 2023 Illinois tract GEOID
     primary_key: [GEOID]
     request: {method: GET, url: https://www2.census.gov/geo/tiger/TIGER2023/TRACT/tl_2023_17_tract.zip, parameters: {}}
@@ -251,6 +259,7 @@ sources:
     license: United States government geographic data; cite the Census Bureau and exact vintage.
     access_date: 2026-07-14
     citation: U.S. Census Bureau. 2024 TIGER/Line Shapefiles, Illinois Census Tracts.
+    citation_url: https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2024.html
     expected_grain: one geometry per 2024 Illinois tract GEOID
     primary_key: [GEOID]
     request: {method: GET, url: https://www2.census.gov/geo/tiger/TIGER2024/TRACT/tl_2024_17_tract.zip, parameters: {}}
@@ -273,6 +282,7 @@ sources:
     license: Public Domain in Socrata metadata.
     access_date: 2026-07-14
     citation: Centers for Disease Control and Prevention. PLACES Census Tract Data (GIS Friendly Format), 2025 release, dataset yjkw-uj5s.
+    citation_url: https://data.cdc.gov/500-Cities-Places/PLACES-Census-Tract-Data-GIS-Friendly-Format-2025-/yjkw-uj5s
     expected_grain: one row per census tract with model-based measure columns and confidence intervals
     primary_key: [tractfips]
     request:
@@ -307,6 +317,7 @@ sources:
     license: Publicly downloadable federal data; use the agency suggested citation.
     access_date: 2026-07-14
     citation: CDC/ATSDR/GRASP. CDC/ATSDR Social Vulnerability Index 2022 Database, Illinois. Accessed July 14, 2026.
+    citation_url: https://www.atsdr.cdc.gov/place-health/php/svi/svi-data-documentation-download.html
     expected_grain: one row per 2022 Illinois census tract
     primary_key: [FIPS]
     request: {method: GET, url: https://svi.cdc.gov/Documents/Data/2022/csv/states/Illinois.csv, parameters: {}}
@@ -339,6 +350,7 @@ sources:
     license: HRSA Data Warehouse usage limitations are none; domestic-violence shelter address fields may be suppressed.
     access_date: 2026-07-14
     citation: Health Resources and Services Administration, Bureau of Primary Health Care. Health Center Service Delivery and Look-Alike Sites. Accessed July 14, 2026.
+    citation_url: https://data.hrsa.gov/topics/health-centers
     expected_grain: one row per health center service-delivery site record
     primary_key: [Health Center Number, BPHC Assigned Number]
     request: {method: GET, url: https://data.hrsa.gov/DataDownload/DD_Files/Health_Center_Service_Delivery_and_LookAlike_Sites.csv, parameters: {}}
@@ -371,6 +383,7 @@ sources:
     license: Socrata metadata says See Terms of Use; review before raw redistribution.
     access_date: 2026-07-14
     citation: City of Chicago. Boundaries - Community Areas, dataset igwz-8jzy. Accessed July 14, 2026.
+    citation_url: https://data.cityofchicago.org/d/igwz-8jzy
     expected_grain: one polygon per official Chicago community area
     primary_key: [area_numbe]
     request:
@@ -406,6 +419,7 @@ sources:
     license: Subscription and API terms govern access, storage, automation, and redistribution; original-producer rights are not inherited.
     access_date: 2026-07-14
     citation: Metopio. Public API catalog, version 1. Accessed July 14, 2026; cite originating agencies for analytical measures.
+    citation_url: https://metop.io/api/v1/
     expected_grain: one catalog record per API metadata object type
     primary_key: [endpoint, object_id]
     request: {method: GET, url: https://metop.io/api/v1/, parameters: {}}

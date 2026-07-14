@@ -10,7 +10,7 @@ from enum import StrEnum
 from pathlib import Path, PureWindowsPath
 from types import MappingProxyType
 from typing import Annotated, Any, Self
-from urllib.parse import parse_qsl, unquote_plus, urlsplit
+from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 
 from pydantic import (
     BaseModel,
@@ -39,6 +39,7 @@ _CREDENTIAL_NAMES = frozenset(
         "authorization",
         "bearer",
         "clientsecret",
+        "cookie",
         "credential",
         "key",
         "password",
@@ -57,9 +58,11 @@ _CREDENTIAL_NAME_SUFFIXES = (
     "apikey",
     "authorization",
     "clientsecret",
+    "cookie",
     "credential",
     "password",
     "privatekey",
+    "secret",
     "secretkey",
     "subscriptionkey",
     "token",
@@ -87,6 +90,17 @@ def _is_credential_name(value: str) -> bool:
     return normalized in _CREDENTIAL_NAMES or normalized.endswith(_CREDENTIAL_NAME_SUFFIXES)
 
 
+def _repeated_unquote(value: str, *, plus: bool = False) -> str:
+    decoder = unquote_plus if plus else unquote
+    decoded = value
+    for _ in range(3):
+        candidate = decoder(decoded)
+        if candidate == decoded:
+            break
+        decoded = candidate
+    return decoded
+
+
 def _sanitized_field_error(
     title: str, field_name: str, message: str, input_description: str
 ) -> ValidationError:
@@ -110,7 +124,7 @@ def _credential_url_message(value: Any) -> str | None:
     raw_query = raw_value.partition("?")[2].partition("#")[0]
     for parameter in re.split(r"[&;]", raw_query):
         raw_name = parameter.partition("=")[0]
-        if raw_name and _is_credential_name(unquote_plus(raw_name)):
+        if raw_name and _is_credential_name(_repeated_unquote(raw_name, plus=True)):
             return "URL must not contain credential-like query parameters"
 
     try:
@@ -126,6 +140,13 @@ def _credential_url_message(value: Any) -> str | None:
         _is_credential_name(name) for name, _ in parse_qsl(parsed.query, keep_blank_values=True)
     ):
         return "URL must not contain credential-like query parameters"
+    decoded_path = _repeated_unquote(parsed.path)
+    if (
+        any(ord(character) < 32 or ord(character) == 127 for character in decoded_path)
+        or "\\" in decoded_path
+        or any(segment == ".." for segment in decoded_path.split("/"))
+    ):
+        return "URL must not contain unsafe path encodings"
     return None
 
 
@@ -136,9 +157,14 @@ def _reject_raw_credential_urls(value: Any, *, fields: tuple[str, ...], title: s
     for field_name in fields:
         if field_name not in value:
             continue
-        message = _credential_url_message(value[field_name])
-        if message is not None:
-            raise _sanitized_field_error(title, field_name, message, "credential-bearing URL")
+        candidate = value[field_name]
+        candidates = (
+            candidate if isinstance(candidate, (list, tuple, set, frozenset)) else (candidate,)
+        )
+        for item in candidates:
+            message = _credential_url_message(item)
+            if message is not None:
+                raise _sanitized_field_error(title, field_name, message, "unsafe URL")
     return value
 
 
@@ -154,6 +180,7 @@ def _reject_raw_request_credentials(value: Any, *, title: str) -> Any:
 
     checks = (
         ("query", _is_credential_name, "query must not contain credential parameters"),
+        ("parameters", _is_credential_name, "parameters must not contain credentials"),
         ("headers", _is_secret_header_name, "headers must not contain credential values"),
     )
     for field_name, is_forbidden, message in checks:
