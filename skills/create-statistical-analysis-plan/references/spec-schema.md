@@ -10,7 +10,8 @@ The builder accepts a UTF-8 JSON object with:
 - `variables`: rows with fixed Master Variables fields, every analysis column, and `Notes / Resolved Decisions`.
 - `annexes`: array of `{name, title, note, columns, rows}`. Sheet names must be unique and at most 31 characters.
 - `validation.requiredAnnexes`: annex names that must exist.
+- `validation.statusValues`: controlled vocabulary applied as Excel list validation to every annex column whose header contains `Status`.
 
 Values are strings, numbers, booleans, or null. Use strings for identifiers and exact status labels. Prefer one row per atomic decision. Put URLs in explicit `Source` or `Reference` columns where possible.
 
-The workbook is rebuilt deterministically from this file. Do not add study logic to the generic builder.
+The workbook is rebuilt deterministically from this file. Status values must include every value used in a status column. Do not add study logic to the generic builder.

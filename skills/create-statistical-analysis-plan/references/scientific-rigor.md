@@ -4,6 +4,8 @@
 
 Freeze hypotheses, estimands, variable roles, analysis populations, transformations, model families, diagnostics, missing-data handling, multiplicity, sensitivities, and reporting rules before outcome-guided model selection. Preserve every post-freeze change with date, rationale, evidence, impact, and approver.
 
+A principal model must remain principal regardless of an observed coefficient, P value, diagnostic preference, or whether a sensitivity estimate looks more favorable. Diagnostics may trigger prespecified sensitivities, withholding, or a `model-sensitive` label, but not silent estimator promotion. A compact workbook is an operational handoff and must not contradict or weaken the controlling narrative SAP.
+
 Observational SAP structure is supported by DEBATE (PMCID: PMC6902479). Pre-SPEC (PMCID: PMC7487509) supports explicit prespecification and transparent deviations. TARMOS (PMCID: PMC8168830) supports structured missing-data strategy. Estimand guidance (PMCID: PMC9389514) supports aligning the research objective, population, treatment/exposure conditions, outcome, intercurrent events when applicable, and population-level summary.
 
 ## Reporting

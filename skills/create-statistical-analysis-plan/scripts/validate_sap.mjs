@@ -26,6 +26,10 @@ for (const [sheetName, expected] of Object.entries(headers)) {
   const got = s.getRange(`A1:${String.fromCharCode(64 + expected.length)}1`).values[0];
   if (JSON.stringify(got) !== JSON.stringify(expected)) failures.push(`${sheetName} header mismatch`);
 }
+for (const sheetName of ['Overview', 'Master Variables']) {
+  const s = wb.worksheets.getItem(sheetName);
+  if (s && s.tables.items.length < 1) failures.push(`${sheetName} must contain a filterable table`);
+}
 for (const name of spec.validation?.requiredAnnexes ?? []) if (!names.includes(name)) failures.push(`missing annex ${name}`);
 if (names.some((x) => x.length > 31)) failures.push('sheet name exceeds Excel 31-character limit');
 if (new Set(names).size !== names.length) failures.push('duplicate sheet names');

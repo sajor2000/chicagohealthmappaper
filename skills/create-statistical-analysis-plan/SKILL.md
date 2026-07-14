@@ -42,7 +42,7 @@ Use `superpowers:brainstorming` before changing the scientific design, `superpow
 
 ## Workbook contract
 
-The first three sheets must be `Overview`, `Outputs`, and `Master Variables`, in that order. Use Calibri 10, `#1F4E79` headers, white bold header text, alternating white/light-gray rows, dark-blue section bands, restrained category colors, wrapped text, filters, and frozen panes. Add only useful scientific annexes; do not add decorative dashboards or charts.
+The first three sheets must be `Overview`, `Outputs`, and `Master Variables`, in that order. Use Calibri 10, `#1F4E79` headers, white bold header text, alternating white/light-gray rows, dark-blue section bands, restrained category colors, wrapped text, filters, and frozen panes. `Overview` and `Master Variables` must be filterable Excel tables. `Outputs` is the deliberate filter exception because merged section bands organize its handoff inventory. Annex status columns must use the spec's controlled vocabulary, Excel list validation, and restrained red/yellow/green status cues. Add only useful scientific annexes; do not add decorative dashboards or charts.
 
 Minimum annexes for a governed analytical study are `Protocol`, `Estimands`, `Measure Semantics`, `Analysis Methods`, `Sensitivity Analyses`, `Reporting Checklist`, `Decision Log`, `Deviation Log`, and `Freeze Gates`. Add geography, selection, multiplicity, table/figure, or interpretation annexes when relevant.
 

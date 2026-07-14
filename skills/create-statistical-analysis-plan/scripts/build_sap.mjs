@@ -22,6 +22,7 @@ const LIGHT = '#F2F2F2';
 const BORDER = '#D9E1F2';
 const WHITE = '#FFFFFF';
 const CATEGORY = ['#D9EAD3', '#D9EAF7', '#FFF2CC', '#FCE5CD', '#EADCF8', '#DDEBF7', '#E2F0D9', '#F4CCCC'];
+const DEFAULT_STATUS_VALUES = ['Fixed', 'Required', 'Open', 'Pending', 'NOT PASSED', 'Not applicable'];
 
 const overviewColumns = ['Analysis', 'Claim', 'Unit of Analysis', 'Data File(s)', 'Analysis Question', 'Primary Method', 'Secondary Methods', 'Site Script'];
 const outputColumns = ['Output File', 'Subfolder', 'Dataset / Cohort Scope', 'Script Section', 'Contents', 'Role at Coordinating Center', 'Interpretation'];
@@ -60,11 +61,30 @@ function setWidths(sheet, widths) {
   widths.forEach((w, i) => { sheet.getRange(`${colLetter(i + 1)}:${colLetter(i + 1)}`).format.columnWidth = w; });
 }
 
+function addOperationalTable(sheet, range, name) {
+  const table = sheet.tables.add(range, true, name);
+  table.showHeaders = true;
+  table.showFilterButton = true;
+  return table;
+}
+
+function addStatusControls(sheet, columnIndex, startRow, endRow) {
+  if (columnIndex < 0 || endRow < startRow) return;
+  const letter = colLetter(columnIndex + 1);
+  const range = sheet.getRange(`${letter}${startRow}:${letter}${endRow}`);
+  range.dataValidation = { rule: { type: 'list', values: spec.validation?.statusValues ?? DEFAULT_STATUS_VALUES } };
+  range.conditionalFormats.add('containsText', { text: 'NOT PASSED', format: { fill: '#F4CCCC', font: { bold: true, color: '#9C0006' } } });
+  range.conditionalFormats.add('containsText', { text: 'PENDING', format: { fill: '#FFF2CC', font: { color: '#7F6000' } } });
+  range.conditionalFormats.add('containsText', { text: 'Pending', format: { fill: '#FFF2CC', font: { color: '#7F6000' } } });
+  range.conditionalFormats.add('containsText', { text: 'Fixed', format: { fill: '#E2F0D9', font: { bold: true, color: '#006100' } } });
+}
+
 {
   const s = baseSheet('Overview');
   writeRow(s, 1, overviewColumns, Object.fromEntries(overviewColumns.map((x) => [x, x])));
-  styleHeader(s, 1, overviewColumns.length);
   (spec.overview ?? []).forEach((row, i) => writeRow(s, i + 2, overviewColumns, row));
+  addOperationalTable(s, `A1:H${Math.max(2, (spec.overview ?? []).length + 1)}`, 'OverviewTable');
+  styleHeader(s, 1, overviewColumns.length);
   styleRows(s, 2, (spec.overview ?? []).length + 1, overviewColumns.length);
   setWidths(s, [21, 22, 19, 22, 38, 34, 34, 23]);
   s.freezePanes.freezeRows(1);
@@ -96,11 +116,15 @@ function setWidths(sheet, widths) {
     s.getRange(`A${r}:${colLetter(variableColumns.length)}${r}`).format = { fill: BLUE, font: { name: 'Calibri', size: 10, bold: true, color: WHITE }, wrapText: true, rowHeight: 26, verticalAlignment: 'center' };
   }
   writeRow(s, 3, variableColumns, Object.fromEntries(variableColumns.map((x) => [x, x])));
-  styleHeader(s, 3, variableColumns.length);
   const colorMap = new Map();
   (spec.variables ?? []).forEach((row, i) => {
     const rr = i + 4;
     writeRow(s, rr, variableColumns, row);
+  });
+  addOperationalTable(s, `A3:${colLetter(variableColumns.length)}${Math.max(4, (spec.variables ?? []).length + 3)}`, 'MasterVariablesTable');
+  styleHeader(s, 3, variableColumns.length);
+  (spec.variables ?? []).forEach((row, i) => {
+    const rr = i + 4;
     styleRows(s, rr, rr, variableColumns.length);
     const cat = row.Category ?? '';
     if (!colorMap.has(cat)) colorMap.set(cat, CATEGORY[colorMap.size % CATEGORY.length]);
@@ -127,6 +151,7 @@ for (const annex of spec.annexes ?? []) {
   styleHeader(s, 4, cols.length);
   (annex.rows ?? []).forEach((row, i) => writeRow(s, i + 5, cols, row));
   styleRows(s, 5, (annex.rows ?? []).length + 4, cols.length);
+  addStatusControls(s, cols.findIndex((c) => /status/i.test(c)), 5, (annex.rows ?? []).length + 4);
   setWidths(s, cols.map((c) => /description|definition|decision|rationale|interpret|requirement|language|method|notes/i.test(c) ? 42 : /source|reference|file|output/i.test(c) ? 30 : 19));
   s.freezePanes.freezeRows(4);
   s.getRange(`A1:${last}${Math.max(5, (annex.rows ?? []).length + 4)}`).format.autofitRows();

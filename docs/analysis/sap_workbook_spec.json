@@ -185,5 +185,8 @@
       {"Artifact":"Independent check","Requirement":"At least one primary contrast, covariance CI, and Moran diagnostic","Validation":"Separate reviewer record","Retention":"QC log","Status":"Future S7"}
     ]}
   ],
-  "validation": {"requiredAnnexes":["Protocol","Estimands","Measure Semantics","Analysis Methods","Sensitivity Analyses","Reporting Checklist","Decision Log","Deviation Log","Freeze Gates"]}
+  "validation": {
+    "requiredAnnexes":["Protocol","Estimands","Measure Semantics","Analysis Methods","Sensitivity Analyses","Reporting Checklist","Decision Log","Deviation Log","Freeze Gates"],
+    "statusValues":["Blocked","Current draft","Fixed","Future S6+","Future S7","NOT PASSED","PENDING S4","PENDING S4-S5","PENDING S4-S6","PENDING S4/S6","PENDING S5","PENDING S6","PENDING audit","PENDING outcome audit","PENDING semantics","Planned","Public gate complete","Recheck before submission","Required","Required where applicable","Verified 2026-07-13; recheck"]
+  }
 }

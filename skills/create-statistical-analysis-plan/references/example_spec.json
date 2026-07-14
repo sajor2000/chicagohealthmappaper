@@ -24,5 +24,8 @@
     {"name":"Deviation Log","title":"Deviation Log","note":"Record all post-freeze departures.","columns":["Deviation ID","Date","Original Rule","Actual Change","Reason","Outcome Knowledge","Impact Assessment","Approver"],"rows":[{"Deviation ID":"None","Date":"PENDING","Original Rule":"Not applicable","Actual Change":"No deviations recorded","Reason":"Draft","Outcome Knowledge":"PENDING","Impact Assessment":"None","Approver":"PENDING"}]},
     {"name":"Freeze Gates","title":"Freeze Gates","note":"Authorization requires signed evidence.","columns":["Gate","Required Evidence","Authorization After Pass","Current Status","Approver"],"rows":[{"Gate":"SAP freeze","Required Evidence":"Complete approved SAP","Authorization After Pass":"Primary analysis","Current Status":"NOT PASSED","Approver":"PENDING"}]}
   ],
-  "validation":{"requiredAnnexes":["Protocol","Estimands","Measure Semantics","Analysis Methods","Sensitivity Analyses","Reporting Checklist","Decision Log","Deviation Log","Freeze Gates"]}
+  "validation":{
+    "requiredAnnexes":["Protocol","Estimands","Measure Semantics","Analysis Methods","Sensitivity Analyses","Reporting Checklist","Decision Log","Deviation Log","Freeze Gates"],
+    "statusValues":["Fixed","Required","Open","Pending","NOT PASSED","Not applicable"]
+  }
 }
