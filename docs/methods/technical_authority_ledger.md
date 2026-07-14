@@ -70,6 +70,38 @@
 The Ref failure is retained as research-tool provenance rather than silently replacing
 the requested authority source.
 
+## 2026-07-14 — Census TIGER inspection and source-faithful GeoParquet
+
+- **Authority attempt:** Ref MCP was queried for version-specific Pyogrio 0.13
+  `read_info`, ZIP/Shapefile inspection, and Arrow-backed reads. It returned no results.
+  This failed lookup is retained; it is not represented as a successful Ref citation.
+- **Official fallback:** the Pyogrio
+  [API reference](https://pyogrio.readthedocs.io/en/latest/api.html), accessed
+  2026-07-14, documents `read_info(..., force_feature_count=True)` returning the CRS,
+  fields, geometry type, and feature count and `read_dataframe(..., use_arrow=True)`
+  returning a GeoDataFrame. The floating page identified itself as a development build,
+  so adoption was checked against installed Pyogrio 0.13.0 signatures and synthetic
+  Shapefile/ZIP tests rather than assuming unreleased behavior.
+- **Official fallback:** GeoPandas
+  [`GeoDataFrame.to_parquet`](https://geopandas.org/en/stable/docs/reference/api/geopandas.GeoDataFrame.to_parquet.html),
+  accessed 2026-07-14, identified itself as GeoPandas 1.1.4 and documents GeoParquet
+  output with WKB geometry by default. The Apache Arrow
+  [Parquet guide](https://arrow.apache.org/docs/python/parquet.html), accessed
+  2026-07-14, documents schema and file-metadata inspection; that floating guide was
+  v24.0.0 while installed PyArrow is 25.0.0.
+- **Installed runtime:** Pyogrio 0.13.0, GeoPandas 1.1.4, PyArrow 25.0.0, and Shapely
+  2.1.2. Local signatures for `pyogrio.read_info`, `pyogrio.read_dataframe`,
+  `pyogrio.write_dataframe`, and `GeoDataFrame.to_parquet` were inspected.
+- **Decision supported:** inspect a CRC-clean, bounded, traversal/link/duplicate-safe
+  official ZIP through GDAL's `/vsizip/` interface; require `STATEFP`, `COUNTYFP`,
+  `TRACTCE`, `GEOID`, geometry, and CRS; validate statewide Illinois identifiers before
+  filtering Cook County; and write an interim GeoParquet in the original CRS with only
+  source identifiers and release provenance added. Reprojection, crosswalking, and
+  analytical derivation remain outside the adapter.
+- **Affected code:** `src/chicagohealthmap/sources/adapters/census.py`,
+  `tests/unit/sources/adapters/test_census.py`, and
+  `tests/integration/sources/test_census_snapshot.py`.
+
 ## 2026-07-14 — deterministic marimo Gate 3 review
 
 - **Authority attempt:** Ref MCP remained unavailable because it required OAuth

@@ -1,5 +1,20 @@
 # Scientific decision log
 
+## 2026-07-14 — Census adapters implemented; Gate 4 remains open
+
+Exact ACS group requests and exact 2019/2020/2023/2024 Illinois TIGER tract filenames
+are now executable, fixture-tested contracts. ACS raw JSON and margins of error remain
+uncombined; request provenance excludes `CENSUS_API_KEY`. TIGER ZIPs are preserved before
+Pyogrio inspection and Cook County filtering, and interim geometry remains in the source
+CRS with no reprojection or harmonization.
+
+The 2026-07-13 Census evidence is a verified but legacy combined bulk layout: all 56
+registered checksum entries match, but it has no new per-source manifests and does not
+pretend to be an API group-response snapshot. **Decision: retain it immutably, disable
+live Census fetch by default, and document the format difference rather than rewriting
+history. Gate 4 remains OPEN** until every public source is normalized, harmonized, cited,
+and traced through the later Phase 4 tasks.
+
 ## 2026-07-14 — Phase 4 source registry frozen; Gate 4 remains open
 
 The canonical public-source registry now contains exactly the 14 prespecified source IDs.

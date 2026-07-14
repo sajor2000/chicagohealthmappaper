@@ -25,6 +25,7 @@ from chicagohealthmap.sources.first_party import (
     preserve_website_archives,
 )
 from chicagohealthmap.sources.http import AcquisitionError, HttpAcquirer
+from chicagohealthmap.sources.adapters.census import CensusAcsAdapter, CensusTigerAdapter
 from chicagohealthmap.sources.models import SnapshotManifest, SourceSpec, Transport
 from chicagohealthmap.sources.registry import (
     export_acquisition_matrix_bytes,
@@ -385,6 +386,17 @@ def _select_registry_sources(registry, *, all_sources: bool, source_id: str | No
     return (source,)
 
 
+def _census_adapter(source):
+    parts = source.source_id.split("_")
+    if source.source_id.startswith("census_acs_"):
+        year = int(parts[2])
+        groups = tuple(source.request.parameters["tables"].split(","))
+        return CensusAcsAdapter(year=year, groups=groups)
+    if source.source_id.startswith("census_tiger_"):
+        return CensusTigerAdapter(year=int(parts[2]))
+    return None
+
+
 @sources_app.command("fetch")
 def fetch_sources_command(
     all_sources: bool = typer.Option(False, "--all"),
@@ -410,13 +422,20 @@ def fetch_sources_command(
             raise typer.Exit(code=1)
 
     for source in selected:
+        census_adapter = _census_adapter(source)
         acquirer = HttpAcquirer(
             expected_content_types=_expected_content_types(str(source.endpoint_url))
         )
-        plan = acquirer.plan(source)
+        plan = census_adapter.plan(source) if census_adapter is not None else acquirer.plan(source)
         if dry_run:
             typer.echo(json.dumps(plan.model_dump(mode="json"), sort_keys=True))
             continue
+        if census_adapter is not None:
+            typer.echo(
+                "Census live fetch is disabled; verify and reuse the frozen 2026-07-13 snapshot",
+                err=True,
+            )
+            raise typer.Exit(code=1)
         try:
             with SnapshotWriter(paths, _public_source_spec(source), parsed_date) as writer:
                 manifest = acquirer.fetch(source, writer)

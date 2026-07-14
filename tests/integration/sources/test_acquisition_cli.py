@@ -50,6 +50,47 @@ def test_fetch_dry_run_is_deterministic_credential_free_and_writes_nothing(proje
     assert not list((project / "sources").glob("**/snapshots/2026-07-14"))
 
 
+def test_census_dry_run_uses_exact_adapter_contract_and_live_fetch_is_disabled(
+    project: Path,
+) -> None:
+    runner = CliRunner()
+
+    dry_run = runner.invoke(
+        app,
+        [
+            "sources",
+            "fetch",
+            "--source",
+            "census_acs_2024_5y",
+            "--snapshot-date",
+            "2026-07-14",
+            "--dry-run",
+        ],
+    )
+    live = runner.invoke(
+        app,
+        [
+            "sources",
+            "fetch",
+            "--source",
+            "census_tiger_2024_tract",
+            "--snapshot-date",
+            "2026-07-14",
+        ],
+    )
+
+    assert dry_run.exit_code == 0, dry_run.output
+    assert "https://api.census.gov/data/2024/acs/acs5" in dry_run.output
+    assert "NAME,group(B01001)" in dry_run.output
+    assert "state:17 county:031" in dry_run.output
+    assert "CENSUS_API_KEY" in dry_run.output
+    assert live.exit_code == 1
+    assert live.output == (
+        "Census live fetch is disabled; verify and reuse the frozen 2026-07-13 snapshot\n"
+    )
+    assert not list((project / "sources").glob("**/.staging/*"))
+
+
 def test_fetch_refuses_unknown_source_all_plus_source_and_bad_date(project: Path) -> None:
     runner = CliRunner()
     unknown = runner.invoke(

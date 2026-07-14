@@ -62,3 +62,26 @@ authorized release, preserve checksums, harmonize vintages, and prove traceabili
 - `sources/SOURCE_REGISTRY.yml`: inherited Gate P source and snapshot narrative.
 - `sources/public/CHECKSUMS.sha256`: frozen public-source byte checksums.
 - `sources/curated/metopio/CHECKSUMS.sha256`: frozen Metopio public-catalog checksums.
+
+## Census adapter and frozen-snapshot reconciliation
+
+Task 13 rechecked all 56 Census entries in `sources/public/CHECKSUMS.sha256`: 52 ACS
+files and four TIGER/Line ZIPs were present and all 56 SHA-256 values matched. Together
+they contain 1,696,367,614 bytes. Each 2019, 2020, 2023, and 2024 TIGER ZIP also passed
+`ZipFile.testzip()` and contained seven members. This is a corruption and byte-identity
+check, not proof that releases can be joined without later geography harmonization.
+
+The frozen 2026-07-13 evidence predates the per-source `SnapshotManifest` contract. ACS
+is stored as a combined `us_census_acs` bulk snapshot: the 2019 sequence-based Illinois
+archive and the 2022/2024 table-based national files, with group metadata. TIGER is stored
+as a combined `us_census_tiger_line` snapshot with all four registered official ZIPs.
+Neither combined snapshot has a per-source `manifest.json`. They are therefore explicitly
+classified as **verified legacy snapshots**, not silently relabeled or rewritten into the
+new adapter's per-group API and per-source manifest format.
+
+The five Task 13 acquisition targets—ACS 2019, 2022, and 2024 plus TIGER 2020 and 2024—are
+present in the verified legacy evidence. TIGER 2019 and 2023 are also retained because
+they remain registered dependencies for the 2019 ACS and PLACES 2025 vintages. The CLI
+renders exact Census adapter dry-runs but disables live Census fetching by default and
+directs reviewers to this frozen snapshot. No Census request or bulk download was made
+during Task 13.
