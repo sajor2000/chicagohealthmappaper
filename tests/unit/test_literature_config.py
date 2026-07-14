@@ -102,6 +102,7 @@ def _load_config() -> dict[str, object]:
 
 def test_initial_pubmed_queries_are_exact_and_versioned() -> None:
     config = _load_config()
+    assert config["protocol_status"] == "executed_pending_investigator_review"
     queries = config["queries"]
     assert isinstance(queries, list)
     assert {query["id"] for query in queries} == set(EXPECTED_QUERIES)

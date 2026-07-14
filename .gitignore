@@ -8,22 +8,6 @@ sources/**/checksums.sha256
 sources/**/manifest.json
 sources/**/snapshots/
 
-# Auditable, disclosure-safe literature evidence snapshots are tracked narrowly.
-!sources/literature/
-!sources/literature/pubmed/
-!sources/literature/pubmed/snapshots/
-!sources/literature/pubmed/snapshots/2026-07-14/
-!sources/literature/pubmed/snapshots/2026-07-14/search_manifest.json
-!sources/literature/pubmed/snapshots/2026-07-14/records.csv
-!sources/literature/pubmed/snapshots/2026-07-14/screening.csv
-!sources/literature/paperclip/
-!sources/literature/paperclip/snapshots/
-!sources/literature/paperclip/snapshots/2026-07-14/
-!sources/literature/paperclip/snapshots/2026-07-14/full_text_manifest.csv
-!sources/literature/paperclip/snapshots/2026-07-14/verified_corpus.bib
-!sources/literature/paperclip/snapshots/2026-07-14/verified_corpus.csv
-!sources/literature/paperclip/snapshots/2026-07-14/verified_corpus.md
-
 # Derived and potentially disclosure-sensitive data.
 data/interim/
 data/processed/

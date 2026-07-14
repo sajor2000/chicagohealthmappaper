@@ -1,6 +1,6 @@
 # chicagohealthmap-evidence
 
-**7 papers** · **1 commits** · branch: main
+**6 live-verified papers** · branch: main · snapshot 2026-07-14
 
 ## Papers
 
@@ -26,7 +26,7 @@
 **Journal:** eGEMs
 **DOI:** [10.13063/2327-9214.1203](https://doi.org/10.13063/2327-9214.1203)
 
-- Standard missing-data approaches may fail to control selection bias in EHR research because observed data arise from complex patient, provider, and health-system decisions. `L6`
+- Standard missing-data approaches may fail to control selection bias in EHR research because observed data arise from complex patient, provider, and health-system decisions. `L6,L12`
 
 ### Small-area estimation for public health surveillance using electronic health record data: reducing the impact of underrepresentation (2022)
 **Authors:** Tom Chen, Wenjun Li, Bob Zambarano, Michael Klompas
@@ -44,14 +44,6 @@
 
 - The reported zip-code correlations are ecological and hypothesis-generating rather than proof of a causal relationship, and cells with fewer than 15 people were excluded. `L36`
 
-### Geographic access to federally qualified health centers before and after the affordable care act (2022)
-**Authors:** Caroline L Behr, Peter Hull, John Hsu, Joseph P Newhouse, Vicki Fung
-**ID:** PMC8942056
-**Journal:** BMC Health Services Research
-**DOI:** [10.1186/s12913-022-07685-0](https://doi.org/10.1186/s12913-022-07685-0)
-
-- An FQHC geographic-access study defined service areas from patient-use ZIP codes and mapped service-area changes using public use, census, and delivery-site data. `L34-L37`
-
 ### Real-world data for precision public health of noncommunicable diseases: a scoping review (2022)
 **Authors:** Oliver J. Canfell, Zack Kodiyattu, Elizabeth Eakin, Andrew Burton-Jones, Ides Wong, Caroline Macaulay, Clair Sullivan
 **ID:** PMC9694563
@@ -60,6 +52,4 @@
 
 - A scoping review included six studies using real-world and traditional data for noncommunicable-disease surveillance and found unclear evidence that the tools improved policy or practice decisions. `L18`
 
-## Commit History
-
-- `aa21fec7` Verify ChicagoHealthMap evidence claims — 2026-07-14 15:05 +7
+Only claims with authoritative live `[OK]` status are included in this export.

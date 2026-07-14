@@ -104,9 +104,12 @@ separate five-paper PMC searches covered multisystem EHR surveillance,
 small-area EHR measurement, denominator/capture bias, hypertension/diabetes
 comparisons, COPD comparisons, ecological/spatial limitations, life-expectancy
 inequities, prespecification/missingness/estimands, and FQHC/CBO planning.
-Focused maps succeeded for 42 of 45 candidate tasks; three timeouts are retained
-in the failure log. Seven seed claims were committed and marked `[OK]`. The
-remaining corpus is unverified and may not support manuscript claims.
+Recovered result exports show that focused maps succeeded for 41 of 45 candidate
+tasks; four timeouts are retained in the workflow manifest and failure log. Six
+seed claims are authoritative live `[OK]` records. A transient local status
+reported the FQHC candidate as `[OK]`, but the controller's later authoritative
+status returned an empty verifier response; it is therefore unverified. The
+remaining corpus may not support manuscript claims.
 
 Tavily was not used as evidence. The controller's single retry returned
 `monthly_cap_reached_bonus_eligible`; no purchase, bonus enrollment, sign-up, or
