@@ -9,20 +9,13 @@ from chicagohealthmap.ingest.schemas import (
     SchemaContractError,
     load_schema_catalog,
     observed_field_counts,
+    observed_table_shape,
 )
 
 
 ROOT = Path(__file__).parents[3]
 CONFIG = ROOT / "config" / "first_party_schemas.yml"
-SNAPSHOT = (
-    ROOT
-    / "sources"
-    / "first_party"
-    / "capricorn"
-    / "snapshots"
-    / "2026-05-27"
-    / "original"
-)
+SNAPSHOT = ROOT / "sources" / "first_party" / "capricorn" / "snapshots" / "2026-05-27" / "original"
 
 EXPECTED_FILES = {
     "community_area_description_facts.text": (77, {20}),
@@ -57,7 +50,17 @@ def test_catalog_covers_all_exports_with_observed_shapes() -> None:
         schema = catalog.tables[filename]
         assert schema.observed_rows == rows
         assert set(schema.observed_field_counts) == counts
-        assert observed_field_counts(SNAPSHOT / filename) == counts
+        assert observed_table_shape(SNAPSHOT / filename) == (rows, counts)
+
+
+def test_observed_table_shape_detects_row_drift(tmp_path: Path) -> None:
+    source = tmp_path / "source.text"
+    source.write_text("a|b\nc|d\n", encoding="utf-8")
+
+    assert observed_table_shape(source) == (2, {2})
+
+    source.write_text("a|b\n", encoding="utf-8")
+    assert observed_table_shape(source) == (1, {2})
 
 
 def test_nonempty_schemas_have_exact_ordered_field_contracts() -> None:
@@ -143,9 +146,7 @@ tables:
 
 def test_data_dictionary_lists_every_table_and_unverified_position() -> None:
     catalog = load_schema_catalog(CONFIG)
-    dictionary = (ROOT / "docs" / "analysis" / "data_dictionary.md").read_text(
-        encoding="utf-8"
-    )
+    dictionary = (ROOT / "docs" / "analysis" / "data_dictionary.md").read_text(encoding="utf-8")
 
     for filename, schema in catalog.tables.items():
         assert f"`{filename}`" in dictionary

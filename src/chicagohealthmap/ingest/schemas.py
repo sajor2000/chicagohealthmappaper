@@ -143,14 +143,22 @@ class SchemaCatalog(BaseModel):
     tables: dict[str, TableSchema]
 
 
-def observed_field_counts(path: Path) -> set[int]:
-    """Return all pipe-delimited field counts observed in a UTF-8 source file."""
+def observed_table_shape(path: Path) -> tuple[int, set[int]]:
+    """Return the row count and pipe-delimited field counts observed in source bytes."""
 
+    rows = 0
     counts: set[int] = set()
     with path.open("rt", encoding="utf-8", newline="") as handle:
         for line in handle:
+            rows += 1
             counts.add(len(line.rstrip("\r\n").split("|")))
-    return counts
+    return rows, counts
+
+
+def observed_field_counts(path: Path) -> set[int]:
+    """Return all pipe-delimited field counts observed in a UTF-8 source file."""
+
+    return observed_table_shape(path)[1]
 
 
 def load_schema_catalog(path: Path) -> SchemaCatalog:
