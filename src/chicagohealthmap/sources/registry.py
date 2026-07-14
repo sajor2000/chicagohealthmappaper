@@ -126,6 +126,8 @@ class RegistrySource(RegistryModel):
     dataset_title: str
     analytical_purpose: str
     transport: str
+    expected_media_types: tuple[str, ...] = ()
+    required_response_headers: tuple[str, ...] = ()
     official_domain: str
     landing_url: HttpUrl
     documentation_url: HttpUrl
@@ -183,6 +185,13 @@ class RegistrySource(RegistryModel):
     def tuples_are_nonempty_unique(cls, value: tuple[str, ...]) -> tuple[str, ...]:
         if not value or any(not item.strip() for item in value) or len(set(value)) != len(value):
             raise ValueError("values must be nonempty and unique")
+        return value
+
+    @field_validator("expected_media_types", "required_response_headers")
+    @classmethod
+    def policy_values_are_unique(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not item.strip() for item in value) or len(value) != len(set(value)):
+            raise ValueError("response policy values must be nonempty and unique")
         return value
 
     @model_validator(mode="after")

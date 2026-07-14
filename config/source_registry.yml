@@ -311,6 +311,8 @@ sources:
     dataset_title: CDC/ATSDR Social Vulnerability Index 2022 Database, Illinois
     analytical_purpose: Tract-level social-vulnerability covariates, retaining release-specific estimates, margins, flags, and percentiles.
     transport: http_file
+    expected_media_types: [text/csv]
+    required_response_headers: [ETag, Last-Modified, Content-Length]
     official_domain: svi.cdc.gov
     landing_url: https://www.atsdr.cdc.gov/place-health/php/svi/svi-data-documentation-download.html
     documentation_url: https://www.atsdr.cdc.gov/place-health/media/pdfs/2024/10/SVI2022Documentation.pdf
@@ -343,6 +345,8 @@ sources:
     dataset_title: Health Center Service Delivery and Look-Alike Sites
     analytical_purpose: Current FQHC and look-alike service-delivery site locations for the bounded planning demonstration.
     transport: http_file
+    expected_media_types: [text/csv]
+    required_response_headers: [ETag, Last-Modified, Content-Length]
     official_domain: data.hrsa.gov
     landing_url: https://data.hrsa.gov/topics/health-centers
     documentation_url: https://data.hrsa.gov/data/download?titleFilter=Health%20Center

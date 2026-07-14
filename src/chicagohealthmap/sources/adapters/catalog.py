@@ -7,9 +7,14 @@ import hashlib
 import io
 import json
 import math
+import os
+import re
+import stat
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -33,8 +38,45 @@ _ATLAS_TOPICS = {
     "chicago_health_atlas_life_expectancy": "VRLE",
     "chicago_health_atlas_mortality": "VRDTHR",
 }
+_ATLAS_PERIODS = {
+    "VRLE": tuple(str(year) for year in range(2010, 2025)),
+    "VRDTHR": tuple(f"{year}-{year + 4}" for year in range(2010, 2021)),
+}
+_ATLAS_NAMES = {"VRLE": "Life expectancy", "VRDTHR": "All-cause mortality rate"}
+_ATLAS_UNITS = {"VRLE": "years", "VRDTHR": "per 100,000 population"}
+_ATLAS_GEOGRAPHY_HASH = "f5ad4b67fddc6a2c18dae6c8a0f48c3df9146eec47ae1fad73c3366a0782d809"
+_ATLAS_DATASET = "Illinois Department of Public Health - Death Certificate Data Files"
+_FAMILY_CONTRACT = {
+    "chicago_health_atlas": (
+        131,
+        "a87c6c70e0953b9aa420dda589c9fd4a09be1e7f5d73e6baa37e9c07db9b4074",
+    ),
+    "cdc_atsdr_svi": (5, "c27f50dba19aad21224763da3aeb7289c3b15ea13db8f235032b8be57fd98884"),
+    "hrsa_health_centers": (3, "2477cd2836d4a32e25700ffe160235ea02960e625a0cd14e5f5f6d5972b8dce3"),
+}
+_SVI_SCHEMA_HASH = "f88aefca807afcea3ad0a7447eb7a6696fb2c5167d74c399131d60e9ac9d4805"
+_SVI_ID_HASH = "9ee993243efebae9f0fa92ddbbdfa2d1e245fbfc46d9914d90114c3b5bff4b4b"
+_HRSA_SCHEMA_HASH = "9d2d28457a4a5768d68a83f32b83e3190f8bbcf4edaf55cfacd523f395a8a958"
+_HRSA_ID_HASH = "c00be37b849d686baec1a4f464125d7c9aebdb34b7040f69098bb85083e4e60f"
+_ETAG = re.compile(r'^(?:W/)?"[\x21\x23-\x7e\x80-\xff]*"$')
 _SVI_REQUIRED = frozenset(
-    {"FIPS", "RPL_THEMES", "RPL_THEME1", "RPL_THEME2", "RPL_THEME3", "RPL_THEME4", "F_TOTAL"}
+    {
+        "ST",
+        "STATE",
+        "ST_ABBR",
+        "FIPS",
+        "MP_CROWD",
+        "RPL_THEMES",
+        "RPL_THEME1",
+        "RPL_THEME2",
+        "RPL_THEME3",
+        "RPL_THEME4",
+        "F_THEME1",
+        "F_THEME2",
+        "F_THEME3",
+        "F_THEME4",
+        "F_TOTAL",
+    }
 )
 _HRSA_REQUIRED = frozenset(
     {
@@ -81,30 +123,34 @@ def _finite_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
+def _hash_lines(values: list[str] | tuple[str, ...] | set[str]) -> str:
+    return hashlib.sha256("".join(f"{value}\n" for value in sorted(values)).encode()).hexdigest()
+
+
 class ArcGisAdapter:
     """Read layer metadata and retrieve an exact, deterministically ordered ID universe."""
 
     def __init__(
         self,
         *,
-        service_url: str,
-        expected_object_id_field: str,
-        expected_layer_name: str | None = None,
+        source: RegistrySource,
         return_geometry: bool = False,
         client: httpx.Client | None = None,
     ) -> None:
-        parts = urlsplit(service_url)
+        expected_url = "https://gisportal.hrsa.gov/server/rest/services/HealthCareFacilities/PrimaryHealthCareFacilities_FS/MapServer/0/"
         if (
-            parts.scheme != "https"
-            or parts.username
-            or parts.password
-            or parts.query
-            or parts.fragment
+            source.source_id != "hrsa_health_centers_current"
+            or source.catalog_id != "PrimaryHealthCareFacilities_FS/MapServer/0"
+            or str(source.fallback.url) != expected_url
+            or str(source.endpoint_url)
+            != "https://data.hrsa.gov/DataDownload/DD_Files/Health_Center_Service_Delivery_and_LookAlike_Sites.csv"
+            or source.official_domain != "data.hrsa.gov"
         ):
-            raise ValueError("ArcGIS service URL must be credential-free HTTPS")
-        self.service_url = service_url.rstrip("/")
-        self.expected_object_id_field = expected_object_id_field
-        self.expected_layer_name = expected_layer_name
+            raise ValueError("source does not match the registered HRSA ArcGIS layer")
+        self.source = source
+        self.service_url = expected_url.rstrip("/")
+        self.expected_object_id_field = "OBJECTID"
+        self.expected_layer_name = "Health Care Service Delivery Sites"
         self.return_geometry = return_geometry
         self._client = client
 
@@ -121,18 +167,28 @@ class ArcGisAdapter:
 
     def fetch(self, writer: SnapshotWriter) -> SnapshotManifest:
         try:
+            if writer.source_id != self.source.source_id:
+                raise ValueError("snapshot writer source does not match ArcGIS source")
             metadata_parameters = (("f", "json"),)
             metadata_content = self._request(self.service_url, metadata_parameters)
             metadata = _json_object(metadata_content, "ArcGIS metadata")
-            object_id_field = metadata.get("objectIdField")
+            fields = metadata.get("fields")
+            object_fields = (
+                [
+                    field.get("name")
+                    for field in fields
+                    if isinstance(field, dict) and field.get("type") == "esriFieldTypeOID"
+                ]
+                if isinstance(fields, list)
+                else []
+            )
+            object_id_field = object_fields[0] if len(object_fields) == 1 else None
             maximum = metadata.get("maxRecordCount")
             if (
                 object_id_field != self.expected_object_id_field
-                or not isinstance(maximum, int)
-                or isinstance(maximum, bool)
-                or maximum <= 0
-                or self.expected_layer_name is not None
-                and metadata.get("name") != self.expected_layer_name
+                or maximum != 2000
+                or metadata.get("name") != self.expected_layer_name
+                or metadata.get("id") != 0
             ):
                 raise CatalogResponseError("ArcGIS metadata identity drift")
             writer.write_bytes("original/metadata/layer.json", metadata_content)
@@ -243,14 +299,29 @@ class OfficialBulkAdapter:
 
     def response(self, source: RegistrySource) -> tuple[bytes, dict[str, object]]:
         endpoint = str(source.endpoint_url)
-        if urlsplit(endpoint).hostname != source.official_domain:
-            raise CatalogResponseError("official bulk endpoint domain drift")
-        expected = {
-            ".csv": ("text/csv", "application/csv", "application/octet-stream"),
-            ".xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",),
-        }.get(Path(urlsplit(endpoint).path).suffix.casefold(), ())
-        if not expected:
-            raise CatalogResponseError("official bulk content type is unexpected")
+        contracts = {
+            "cdc_svi_2022_tract": (
+                "svi.cdc.gov",
+                "https://svi.cdc.gov/Documents/Data/2022/csv/states/Illinois.csv",
+            ),
+            "hrsa_health_centers_current": (
+                "data.hrsa.gov",
+                "https://data.hrsa.gov/DataDownload/DD_Files/Health_Center_Service_Delivery_and_LookAlike_Sites.csv",
+            ),
+        }
+        contract = contracts.get(source.source_id)
+        if (
+            contract is None
+            or source.official_domain != contract[0]
+            or endpoint != contract[1]
+            or str(source.request.url) != contract[1]
+            or source.request.method != "GET"
+            or source.request.parameters
+            or source.expected_media_types != ("text/csv",)
+            or source.required_response_headers != ("ETag", "Last-Modified", "Content-Length")
+        ):
+            raise CatalogResponseError("official bulk registry identity drift")
+        expected = source.expected_media_types
         metadata: dict[str, str] = {}
         try:
             content = HttpAcquirer(
@@ -274,8 +345,14 @@ class OfficialBulkAdapter:
         for name in ("etag", "last_modified", "content_length"):
             if not metadata[name].strip():
                 raise CatalogResponseError(f"official bulk {name.replace('_', '-')} is missing")
-        if metadata["etag"].strip().casefold().startswith("w/"):
-            raise CatalogResponseError("official bulk ETag must be strong")
+        if not _ETAG.fullmatch(metadata["etag"]):
+            raise CatalogResponseError("official bulk ETag syntax is invalid")
+        try:
+            modified = parsedate_to_datetime(metadata["last_modified"])
+        except (TypeError, ValueError, OverflowError):
+            raise CatalogResponseError("official bulk Last-Modified is invalid") from None
+        if modified.tzinfo is None or modified.utcoffset() is None:
+            raise CatalogResponseError("official bulk Last-Modified is invalid")
         try:
             length = int(metadata["content_length"])
         except ValueError:
@@ -339,12 +416,13 @@ def validate_atlas_payload(payload: object, *, topic: str, period: str) -> int:
         if not isinstance(row["g"], str) or row["g"] in identifiers:
             raise CatalogResponseError("Atlas geography identifier is invalid")
         identifiers.add(row["g"])
-        if row["v"] is not None and not _finite_number(row["v"]):
+        upper = 150 if topic == "VRLE" else 100_000
+        if not _finite_number(row["v"]) or not 0 <= row["v"] <= upper:
             raise CatalogResponseError("Atlas estimate is invalid")
-        if row["se"] is not None and not _finite_number(row["se"]):
+        if row["se"] is not None and (not _finite_number(row["se"]) or row["se"] < 0):
             raise CatalogResponseError("Atlas uncertainty is invalid")
-    if len(results) != 77:
-        raise CatalogResponseError("Atlas community-area count must equal 77")
+    if len(results) != 77 or _hash_lines(identifiers) != _ATLAS_GEOGRAPHY_HASH:
+        raise CatalogResponseError("Atlas registered geography universe differs")
     return len(results)
 
 
@@ -367,7 +445,15 @@ def validate_svi_csv(content: bytes) -> int:
     seen: set[str] = set()
     for row in rows:
         fips = row["FIPS"]
-        if len(fips) != 11 or not fips.isdigit() or not fips.startswith("17") or fips in seen:
+        if (
+            row["ST"] != "17"
+            or row["STATE"] != "Illinois"
+            or row["ST_ABBR"] != "IL"
+            or len(fips) != 11
+            or not fips.isdigit()
+            or not fips.startswith("17")
+            or fips in seen
+        ):
             raise CatalogResponseError("SVI tract GEOID is invalid")
         seen.add(fips)
         for field in ("RPL_THEMES", "RPL_THEME1", "RPL_THEME2", "RPL_THEME3", "RPL_THEME4"):
@@ -375,10 +461,19 @@ def validate_svi_csv(content: bytes) -> int:
                 value = float(row[field])
             except ValueError:
                 raise CatalogResponseError("SVI rank value is invalid") from None
-            if not math.isfinite(value) or value < -999 or value > 1:
+            if not math.isfinite(value) or value != -999 and not 0 <= value <= 1:
                 raise CatalogResponseError("SVI rank value is invalid")
-        if not row["F_TOTAL"].lstrip("-").isdigit():
-            raise CatalogResponseError("SVI flag value is invalid")
+        try:
+            crowd = float(row["MP_CROWD"])
+        except ValueError:
+            raise CatalogResponseError("SVI corrected MP_CROWD is invalid") from None
+        if not math.isfinite(crowd) or crowd != -999 and crowd < 0:
+            raise CatalogResponseError("SVI corrected MP_CROWD is invalid")
+        flag_maxima = {"F_THEME1": 5, "F_THEME2": 4, "F_THEME3": 1, "F_THEME4": 5, "F_TOTAL": 15}
+        for field, maximum in flag_maxima.items():
+            raw = row[field]
+            if not raw.lstrip("-").isdigit() or int(raw) != -999 and not 0 <= int(raw) <= maximum:
+                raise CatalogResponseError("SVI flag value is invalid")
     return len(rows)
 
 
@@ -404,6 +499,18 @@ def validate_hrsa_csv(content: bytes) -> int:
         ):
             if not row[field].strip():
                 raise CatalogResponseError("HRSA required site metadata is missing")
+            if row[field].lstrip().startswith(("=", "+", "-", "@")):
+                raise CatalogResponseError("HRSA text contains a spreadsheet formula")
+        for field in ("Health Center Number", "BPHC Assigned Number"):
+            if row[field].lstrip().startswith(("=", "+", "-", "@")):
+                raise CatalogResponseError("HRSA identifier contains a spreadsheet formula")
+        fips = row["State and County Federal Information Processing Standard Code"].strip()
+        if fips and (len(fips) != 5 or not fips.isdigit()):
+            raise CatalogResponseError("HRSA county FIPS is invalid")
+        try:
+            datetime.strptime(row["Data Warehouse Record Create Date"], "%m/%d/%Y")
+        except ValueError:
+            raise CatalogResponseError("HRSA update date is invalid") from None
         raw_x = row["Geocoding Artifact Address Primary X Coordinate"].strip()
         raw_y = row["Geocoding Artifact Address Primary Y Coordinate"].strip()
         if bool(raw_x) != bool(raw_y):
@@ -440,16 +547,37 @@ def frozen_catalog_snapshot(root: Path, source: RegistrySource, snapshot_date: s
     legacy = _LEGACY_DIRS.get(source.source_id)
     if legacy is None:
         raise CatalogResponseError("source has no registered frozen catalog snapshot")
-    public = (root / "sources/public").resolve(strict=True)
+    public = root / "sources/public"
     path = root / "sources/public" / legacy / "snapshots" / snapshot_date
-    if path.is_symlink() or path.resolve(strict=True).parent.parent.parent != public:
+    for candidate in (
+        root / "sources",
+        public,
+        public / legacy,
+        public / legacy / "snapshots",
+        path,
+    ):
+        try:
+            mode = os.lstat(candidate).st_mode
+        except OSError:
+            raise CatalogResponseError("frozen catalog snapshot path is unsafe") from None
+        if stat.S_ISLNK(mode) or not stat.S_ISDIR(mode):
+            raise CatalogResponseError("frozen catalog snapshot path is unsafe")
+    if path.resolve(strict=True).parent.parent.parent != public.resolve(strict=True):
         raise CatalogResponseError("frozen catalog snapshot path is unsafe")
     return path
 
 
 def _checksum_inventory(root: Path) -> dict[str, str]:
+    checksum_path = root / "sources/public/CHECKSUMS.sha256"
+    for candidate in (root / "sources", root / "sources/public", checksum_path):
+        try:
+            mode = os.lstat(candidate).st_mode
+        except OSError:
+            raise CatalogResponseError("public checksum inventory path is unsafe") from None
+        if stat.S_ISLNK(mode):
+            raise CatalogResponseError("public checksum inventory path is unsafe")
     result: dict[str, str] = {}
-    for line in (root / "sources/public/CHECKSUMS.sha256").read_text().splitlines():
+    for line in checksum_path.read_text().splitlines():
         if not line or line.startswith("#"):
             continue
         digest, relative = line.split("  ", 1)
@@ -464,15 +592,35 @@ def verify_frozen_catalog_snapshot(
 ) -> FrozenCatalogReport:
     snapshot = frozen_catalog_snapshot(root, source, snapshot_date)
     topic = _ATLAS_TOPICS.get(source.source_id)
-    if topic:
-        files = [snapshot / "original/coverage" / f"{topic}.json"]
-        files.extend(sorted((snapshot / "original/data" / topic).glob("*.json")))
-        files.extend(sorted((snapshot / "original/metadata").glob("*.json")))
-    else:
-        files = sorted(path for path in snapshot.rglob("*") if path.is_file())
-    if not files or any(path.is_symlink() for path in files):
-        raise CatalogResponseError("frozen catalog file inventory is unsafe or empty")
     checksums = _checksum_inventory(root)
+    family = _LEGACY_DIRS[source.source_id]
+    prefix = f"sources/public/{family}/snapshots/{snapshot_date}/"
+    family_checksums = {
+        path: digest for path, digest in checksums.items() if path.startswith(prefix)
+    }
+    expected_count, expected_inventory_hash = _FAMILY_CONTRACT[family]
+    inventory_lines = [f"{digest}  {path}" for path, digest in family_checksums.items()]
+    if (
+        len(family_checksums) != expected_count
+        or _hash_lines(inventory_lines) != expected_inventory_hash
+    ):
+        raise CatalogResponseError("frozen catalog compatibility contract differs")
+    observed: set[str] = set()
+    for directory, directories, filenames in os.walk(snapshot, followlinks=False):
+        directory_path = Path(directory)
+        for name in [*directories, *filenames]:
+            candidate = directory_path / name
+            try:
+                mode = os.lstat(candidate).st_mode
+            except OSError:
+                raise CatalogResponseError("frozen catalog file path is unsafe") from None
+            if stat.S_ISLNK(mode):
+                raise CatalogResponseError("frozen catalog file path is unsafe")
+            if name in filenames and stat.S_ISREG(mode):
+                observed.add(candidate.relative_to(root).as_posix())
+    if observed != set(family_checksums):
+        raise CatalogResponseError("frozen catalog file inventory differs")
+    files = [root / path for path in sorted(observed)]
     for path in files:
         relative = path.relative_to(root).as_posix()
         expected = checksums.get(relative)
@@ -480,32 +628,68 @@ def verify_frozen_catalog_snapshot(
             raise CatalogResponseError("frozen catalog checksum verification failed")
     row_count = 0
     if topic:
+        periods = _ATLAS_PERIODS[topic]
         coverage = json.loads((snapshot / "original/coverage" / f"{topic}.json").read_text())
         coverages = coverage.get("coverages", {}).get("neighborhood")
         if coverage.get("params") != {"topic": topic} or not isinstance(coverages, list):
             raise CatalogResponseError("Atlas coverage metadata drift")
-        periods = {str(item.get("period")) for item in coverages if item.get("population") == ""}
-        data_files = sorted((snapshot / "original/data" / topic).glob("*.json"))
-        if periods != {path.stem for path in data_files}:
+        blank_periods = tuple(
+            item.get("period") for item in coverages if item.get("population") == ""
+        )
+        if set(blank_periods) != set(periods) or len(blank_periods) != len(periods):
             raise CatalogResponseError("Atlas coverage and data periods differ")
-        for path in data_files:
+        for period in periods:
+            path = snapshot / "original/data" / topic / f"{period}.json"
             row_count += validate_atlas_payload(
-                json.loads(path.read_text()), topic=topic, period=path.stem
+                json.loads(path.read_text()), topic=topic, period=period
             )
         topics = json.loads((snapshot / "original/metadata/topics.json").read_text()).get(
             "results", []
         )
         entry = next((item for item in topics if item.get("key") == topic), None)
-        if not isinstance(entry, dict) or not entry.get("datasets"):
+        datasets = entry.get("datasets") if isinstance(entry, dict) else None
+        dataset = (
+            datasets[0].get("dataset")
+            if isinstance(datasets, list) and len(datasets) == 1 and isinstance(datasets[0], dict)
+            else None
+        )
+        if (
+            not isinstance(entry, dict)
+            or entry.get("name") != _ATLAS_NAMES[topic]
+            or entry.get("units") != _ATLAS_UNITS[topic]
+            or entry.get("privacy") != "Organization"
+            or entry.get("is_count") is not False
+            or not isinstance(dataset, dict)
+            or dataset.get("name") != _ATLAS_DATASET
+        ):
             raise CatalogResponseError("Atlas indicator organization metadata is missing")
     elif source.source_id == "cdc_svi_2022_tract":
-        row_count = validate_svi_csv((snapshot / "original/2022/data/Illinois.csv").read_bytes())
+        content = (snapshot / "original/2022/data/Illinois.csv").read_bytes()
+        fields, rows = _csv_rows(content, "SVI")
+        if (
+            _hash_lines(tuple(fields)) != _SVI_SCHEMA_HASH
+            or len(rows) != 3263
+            or _hash_lines({row["FIPS"] for row in rows}) != _SVI_ID_HASH
+        ):
+            raise CatalogResponseError("SVI frozen schema or ID universe differs")
+        row_count = validate_svi_csv(content)
     elif source.source_id == "hrsa_health_centers_current":
-        row_count = validate_hrsa_csv(
-            (
-                snapshot / "original/data/Health_Center_Service_Delivery_and_LookAlike_Sites.csv"
-            ).read_bytes()
-        )
+        content = (
+            snapshot / "original/data/Health_Center_Service_Delivery_and_LookAlike_Sites.csv"
+        ).read_bytes()
+        fields, rows = _csv_rows(content, "HRSA")
+        identifiers = {
+            f"{row['Health Center Number']}\x1f{row['BPHC Assigned Number']}" for row in rows
+        }
+        if (
+            _hash_lines(tuple(fields)) != _HRSA_SCHEMA_HASH
+            or len(rows) != 18940
+            or len(identifiers) != 18940
+            or _hash_lines(identifiers) != _HRSA_ID_HASH
+            or {row["Data Warehouse Record Create Date"] for row in rows} != {"07/13/2026"}
+        ):
+            raise CatalogResponseError("HRSA frozen schema, IDs, or update date differs")
+        row_count = validate_hrsa_csv(content)
     return FrozenCatalogReport(source.source_id, snapshot_date, len(files), row_count)
 
 

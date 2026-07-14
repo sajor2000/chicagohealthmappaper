@@ -13,24 +13,28 @@
   `maxRecordCount` as 2000. HTTP behavior uses installed HTTPX 0.28.1 and the repository's
   shared `HttpAcquirer` boundary: bounded streaming, fixed timeout policy, five-attempt
   transient retry allowlist, and redirects disabled.
-- **Decision supported:** request layer metadata before data; require the registered object-ID
-  field, optional exact layer name, and positive `maxRecordCount`; request the complete object-ID
+- **Decision supported:** bind the adapter to the exact registry source, catalog ID, fallback
+  service URL, authoritative domains, layer 0, layer name `Health Care Service Delivery Sites`,
+  OID field `OBJECTID`, and `maxRecordCount` 2000. Request layer metadata before data and the complete object-ID
   universe with `where=1=1`; then request at most `maxRecordCount` sorted IDs per page with
   `outFields=*`, explicit object-ID order, and geometry only when registered. Duplicate, missing,
   extra, malformed, non-finite-geometry, over-limit, or out-of-order results are fatal. A response
-  that remains transfer-limited for an exact registered-ID page is fatal rather than guessed
-  complete.
+  that remains transfer-limited is accepted only when that page contains the complete exact
+  registered-ID slice; otherwise it is fatal.
 - **Official bulk rule:** only the registry's exact HTTPS endpoint and authoritative hostname are
-  accepted. Redirects and resolved-URL drift are fatal. The exact registered CSV content type,
-  strong `ETag`, `Last-Modified`, positive bounded `Content-Length`, observed byte length, and
+  accepted. Redirects and resolved-URL drift are fatal. The registry declares exact media types
+  and required response headers; generic octet-stream is not accepted. A syntactically valid
+  quoted strong or `W/` weak `ETag`, parseable timezone-aware HTTP-date `Last-Modified`, positive bounded `Content-Length`, observed byte length, and
   SHA-256 are written to `requests/acquisition.json`, which is itself included in the immutable
   snapshot manifest. `SnapshotWriter` publishes by atomic no-replace; changed bytes at the same
   URL therefore require a new snapshot date and cannot overwrite a finalized date.
 - **Frozen compatibility:** the 2026-07-13 public artifacts predate canonical per-source snapshot
   directories. The verifier maps the four Task 15 source IDs to the historical
   `chicago_health_atlas`, `cdc_atsdr_svi`, and `hrsa_health_centers` family directories, checks the
-  repository-wide checksum inventory and path containment, validates only VRLE/VRDTHR, corrected
-  SVI 2022 Illinois, and the current HRSA site schema, and makes no writes. This compatibility
+  repository-wide checksum inventory against hardcoded exact family counts/digests and rejects
+  symlinks at every checked component before reads. It binds Atlas periods and the 77-ID universe,
+  corrected SVI schema/3,263-ID universe, and HRSA schema/18,940 composite-ID universe to compact
+  tracked hashes, then performs field semantics validation without freezing analytical values. This compatibility
   mapping is deliberate and does not authorize inferred endpoints or mutation of legacy files.
 - **Affected code:** `src/chicagohealthmap/sources/adapters/catalog.py`,
   `src/chicagohealthmap/cli.py`, `tests/unit/sources/adapters/test_catalog.py`,
