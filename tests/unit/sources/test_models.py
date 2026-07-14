@@ -112,6 +112,23 @@ def test_source_spec_rejects_credentials_in_urls(field: str, url: str) -> None:
         valid_source_spec(**{field: url})
 
 
+@pytest.mark.parametrize("field", ["landing_url", "documentation_url"])
+@pytest.mark.parametrize(
+    "parameter",
+    [
+        "x-api-key",
+        "subscription-key",
+        "private-key",
+        "API_KEY",
+        "access-token",
+        "Authorization",
+    ],
+)
+def test_source_spec_rejects_normalized_credential_query_names(field: str, parameter: str) -> None:
+    with pytest.raises(ValidationError, match=field):
+        valid_source_spec(**{field: f"https://example.org/data?{parameter}=sensitive"})
+
+
 def test_transport_exposes_supported_values() -> None:
     assert {transport.value for transport in Transport} == {
         "local",
@@ -176,6 +193,22 @@ def test_request_record_rejects_credentials_in_url(url: str) -> None:
         RequestRecord(method="GET", url=url)
 
 
+@pytest.mark.parametrize(
+    "parameter",
+    [
+        "x-api-key",
+        "subscription-key",
+        "private-key",
+        "API_KEY",
+        "access-token",
+        "Authorization",
+    ],
+)
+def test_request_record_rejects_normalized_credential_query_names(parameter: str) -> None:
+    with pytest.raises(ValidationError, match="url"):
+        RequestRecord(method="GET", url=f"https://example.org/data?{parameter}=sensitive")
+
+
 def test_url_validation_error_does_not_log_credential_value() -> None:
     credential = "do-not-log-this-credential"
 
@@ -183,6 +216,44 @@ def test_url_validation_error_does_not_log_credential_value() -> None:
         RequestRecord(method="GET", url=f"https://example.org/data?token={credential}")
 
     assert credential not in str(error.value)
+
+
+def assert_error_redacts_url(error: ValidationError, raw_url: str, credential: str) -> None:
+    renderings = (str(error), repr(error.errors()), error.json())
+    for rendering in renderings:
+        assert credential not in rendering
+        assert raw_url not in rendering
+
+
+@pytest.mark.parametrize("construction", ["init", "model_validate", "model_copy"])
+def test_request_url_structured_errors_redact_raw_credentials(construction: str) -> None:
+    credential = "request-credential-must-not-leak"
+    raw_url = f"https://example.org/data?api_key={credential}"
+
+    with pytest.raises(ValidationError) as captured:
+        if construction == "init":
+            RequestRecord(method="GET", url=raw_url)
+        elif construction == "model_validate":
+            RequestRecord.model_validate({"method": "GET", "url": raw_url})
+        else:
+            RequestRecord(method="GET", url="https://example.org/data").model_copy(
+                update={"url": raw_url}
+            )
+
+    assert captured.value.errors()[0]["loc"] == ("url",)
+    assert_error_redacts_url(captured.value, raw_url, credential)
+
+
+@pytest.mark.parametrize("field", ["landing_url", "documentation_url"])
+def test_source_url_structured_errors_redact_raw_credentials(field: str) -> None:
+    credential = "source-credential-must-not-leak"
+    raw_url = f"https://example.org/data?API_KEY={credential}"
+
+    with pytest.raises(ValidationError) as captured:
+        valid_source_spec(**{field: raw_url})
+
+    assert captured.value.errors()[0]["loc"] == (field,)
+    assert_error_redacts_url(captured.value, raw_url, credential)
 
 
 def test_request_record_metadata_cannot_be_mutated_after_validation() -> None:
@@ -215,6 +286,13 @@ def test_request_record_rejects_mapping_backing_store_reassignment() -> None:
 
     with pytest.raises((AttributeError, TypeError)):
         setattr(record.headers, "_items", (("authorization", "secret"),))
+
+
+def test_request_record_rejects_object_setattr_backing_store_attack() -> None:
+    record = RequestRecord(method="GET", url="https://example.org/data")
+
+    with pytest.raises((AttributeError, TypeError)):
+        object.__setattr__(record.headers, "_items", (("authorization", "secret"),))
 
 
 def test_request_record_model_copy_revalidates_updates() -> None:

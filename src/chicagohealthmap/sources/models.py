@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping
 from datetime import date, datetime
 from enum import StrEnum
 from pathlib import Path, PureWindowsPath
+from types import MappingProxyType
 from typing import Annotated, Any, Self
+from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import (
     BaseModel,
@@ -18,6 +19,7 @@ from pydantic import (
     PlainSerializer,
     StringConstraints,
     ValidateAs,
+    ValidationError,
     field_validator,
     model_validator,
 )
@@ -39,38 +41,38 @@ _CREDENTIAL_NAMES = frozenset(
         "credential",
         "key",
         "password",
+        "privatekey",
         "secret",
+        "secretkey",
+        "subscriptionkey",
         "token",
         "accesstoken",
+        "accesskey",
+        "xapikey",
     }
+)
+_CREDENTIAL_NAME_SUFFIXES = (
+    "accesstoken",
+    "apikey",
+    "authorization",
+    "clientsecret",
+    "credential",
+    "password",
+    "privatekey",
+    "secretkey",
+    "subscriptionkey",
+    "token",
 )
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class FrozenStringMapping(Mapping[str, str]):
-    """An immutable string mapping backed only by an immutable tuple."""
-
-    _items: tuple[tuple[str, str], ...]
-
-    def __init__(self, values: Mapping[str, str] | None = None) -> None:
-        object.__setattr__(self, "_items", tuple((values or {}).items()))
-
-    def __getitem__(self, key: str) -> str:
-        for candidate, value in self._items:
-            if candidate == key:
-                return value
-        raise KeyError(key)
-
-    def __iter__(self) -> Iterator[str]:
-        return (key for key, _ in self._items)
-
-    def __len__(self) -> int:
-        return len(self._items)
+def _freeze_string_mapping(values: Mapping[str, str] | None = None) -> Mapping[str, str]:
+    """Copy values behind a slotless, immutable standard-library proxy."""
+    return MappingProxyType(dict(values or {}))
 
 
 ImmutableStringMapping = Annotated[
-    FrozenStringMapping,
-    ValidateAs(dict[str, str], FrozenStringMapping),
+    Mapping[str, str],
+    ValidateAs(dict[str, str], _freeze_string_mapping),
     PlainSerializer(lambda value: dict(value.items()), return_type=dict[str, str]),
 ]
 
@@ -80,14 +82,50 @@ def _normalize_credential_name(value: str) -> str:
 
 
 def _is_credential_name(value: str) -> bool:
-    return _normalize_credential_name(value) in _CREDENTIAL_NAMES
+    normalized = _normalize_credential_name(value)
+    return normalized in _CREDENTIAL_NAMES or normalized.endswith(_CREDENTIAL_NAME_SUFFIXES)
 
 
-def _validate_credential_free_url(value: HttpUrl) -> HttpUrl:
-    if value.username is not None or value.password is not None:
-        raise ValueError("URL must not contain user information")
-    if any(_is_credential_name(name) for name, _ in value.query_params()):
-        raise ValueError("URL must not contain credential-like query parameters")
+def _credential_url_error(title: str, field_name: str, message: str) -> ValidationError:
+    return ValidationError.from_exception_data(
+        title,
+        [
+            {
+                "type": "value_error",
+                "loc": (field_name,),
+                "input": "<redacted credential-bearing URL>",
+                "ctx": {"error": ValueError(message)},
+            }
+        ],
+        hide_input=True,
+    )
+
+
+def _credential_url_message(value: Any) -> str | None:
+    """Inspect a raw URL without placing it in a Pydantic validation error."""
+    try:
+        parsed = urlsplit(str(value))
+    except (TypeError, ValueError):
+        return None
+    if parsed.username is not None or parsed.password is not None:
+        return "URL must not contain user information"
+    if any(
+        _is_credential_name(name) for name, _ in parse_qsl(parsed.query, keep_blank_values=True)
+    ):
+        return "URL must not contain credential-like query parameters"
+    return None
+
+
+def _reject_raw_credential_urls(value: Any, *, fields: tuple[str, ...], title: str) -> Any:
+    """Reject credential URLs before Pydantic retains the raw field input."""
+    if not isinstance(value, Mapping):
+        return value
+    for field_name in fields:
+        if field_name not in value:
+            continue
+        message = _credential_url_message(value[field_name])
+        if message is not None:
+            raise _credential_url_error(title, field_name, message)
     return value
 
 
@@ -148,10 +186,14 @@ class SourceSpec(ContractModel):
     def validate_snapshot_subdir(cls, value: str) -> str:
         return _validate_relative_path(value, "snapshot_subdir")
 
-    @field_validator("landing_url", "documentation_url")
+    @model_validator(mode="before")
     @classmethod
-    def reject_url_credentials(cls, value: HttpUrl) -> HttpUrl:
-        return _validate_credential_free_url(value)
+    def reject_url_credentials(cls, value: Any) -> Any:
+        return _reject_raw_credential_urls(
+            value,
+            fields=("landing_url", "documentation_url"),
+            title=cls.__name__,
+        )
 
 
 class RequestRecord(ContractModel):
@@ -159,8 +201,13 @@ class RequestRecord(ContractModel):
 
     method: str
     url: HttpUrl
-    query: ImmutableStringMapping = Field(default_factory=FrozenStringMapping)
-    headers: ImmutableStringMapping = Field(default_factory=FrozenStringMapping)
+    query: ImmutableStringMapping = Field(default_factory=_freeze_string_mapping)
+    headers: ImmutableStringMapping = Field(default_factory=_freeze_string_mapping)
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_url_credentials(cls, value: Any) -> Any:
+        return _reject_raw_credential_urls(value, fields=("url",), title=cls.__name__)
 
     @field_validator("method")
     @classmethod
@@ -170,14 +217,9 @@ class RequestRecord(ContractModel):
             raise ValueError("method must not be blank")
         return normalized
 
-    @field_validator("url")
-    @classmethod
-    def reject_url_credentials(cls, value: HttpUrl) -> HttpUrl:
-        return _validate_credential_free_url(value)
-
     @field_validator("query")
     @classmethod
-    def reject_secret_query_parameters(cls, value: FrozenStringMapping) -> FrozenStringMapping:
+    def reject_secret_query_parameters(cls, value: Mapping[str, str]) -> Mapping[str, str]:
         forbidden = sorted(key for key in value if _is_credential_name(key))
         if forbidden:
             raise ValueError(f"query contains credential parameter(s): {', '.join(forbidden)}")
@@ -185,7 +227,7 @@ class RequestRecord(ContractModel):
 
     @field_validator("headers")
     @classmethod
-    def reject_secret_headers(cls, value: FrozenStringMapping) -> FrozenStringMapping:
+    def reject_secret_headers(cls, value: Mapping[str, str]) -> Mapping[str, str]:
         forbidden = sorted(key for key in value if key.lower() in _SECRET_HEADERS)
         if forbidden:
             raise ValueError(f"headers contain credential value(s): {', '.join(forbidden)}")
