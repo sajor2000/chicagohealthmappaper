@@ -4,14 +4,17 @@ import pandas as pd
 import pytest
 
 from chicagohealthmap.config import ProjectPaths
+from chicagohealthmap.external.normalize import EXPECTED_PUBLIC_DATASETS
 from chicagohealthmap.provenance import lineage as lineage_module
 from chicagohealthmap.provenance.lineage import (
+    build_project_provenance,
     LineageError,
     LineageRecord,
     TableFigureSource,
     verify_artifact_references,
     verify_materialized_datasets,
     verify_lineage_matches_field_maps,
+    verify_inventory_sources,
     verify_project_provenance,
     verify_processed_fields,
     write_provenance_reports,
@@ -113,3 +116,35 @@ def test_project_verification_fails_when_destructive_copy_has_all_parquet_delete
     monkeypatch.setattr(lineage_module, "verify_public_provenance", lambda _paths: None)
     with pytest.raises(LineageError, match="missing processed dataset"):
         verify_project_provenance(paths)
+
+
+def test_project_build_fails_before_reading_when_one_declared_dataset_is_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = ProjectPaths.from_root(tmp_path)
+    paths.processed.joinpath("public").mkdir(parents=True)
+    missing = "tract_community_overlay_2024"
+    for dataset in EXPECTED_PUBLIC_DATASETS - {missing}:
+        (paths.processed / "public" / f"{dataset}.parquet").write_bytes(b"placeholder")
+        (paths.processed / "public" / f"{dataset}.schema.json").write_text("{}")
+    monkeypatch.setattr(lineage_module, "verify_public_provenance", lambda _paths: None)
+    with pytest.raises(LineageError, match=f"missing processed dataset: {missing}"):
+        build_project_provenance(paths)
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "capricorn_chicagohealthmap_export_2026_05_27",
+        "chicagohealthmap_website_methods",
+    ],
+)
+def test_inventory_verification_requires_each_first_party_snapshot(missing: str) -> None:
+    required = {
+        "public_source",
+        "capricorn_chicagohealthmap_export_2026_05_27",
+        "chicagohealthmap_website_methods",
+    }
+    inventory = pd.DataFrame({"source_id": sorted(required - {missing})})
+    with pytest.raises(LineageError, match=missing):
+        verify_inventory_sources(inventory, required)

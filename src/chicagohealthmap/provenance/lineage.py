@@ -24,6 +24,14 @@ class LineageError(ValueError):
     """Processed fields or published artifacts have incomplete lineage."""
 
 
+FIRST_PARTY_INVENTORY_SOURCE_IDS = frozenset(
+    {
+        "capricorn_chicagohealthmap_export_2026_05_27",
+        "chicagohealthmap_website_methods",
+    }
+)
+
+
 @dataclass(frozen=True)
 class LineageRecord:
     output_dataset: str
@@ -97,6 +105,14 @@ def verify_materialized_datasets(processed_dir: Path, expected: Set[str]) -> Non
             raise LineageError(f"missing processed dataset: {dataset}")
         if not schema.is_file() or schema.is_symlink():
             raise LineageError(f"missing schema metadata: {dataset}")
+
+
+def verify_inventory_sources(inventory: pd.DataFrame, required_source_ids: Set[str]) -> None:
+    if "source_id" not in inventory:
+        raise LineageError("data source inventory has no source_id column")
+    missing = sorted(required_source_ids - set(inventory["source_id"].astype(str)))
+    if missing:
+        raise LineageError(f"data source inventory is missing: {', '.join(missing)}")
 
 
 def verify_lineage_matches_field_maps(
@@ -177,9 +193,8 @@ def build_project_provenance(paths: ProjectPaths) -> tuple[Path, ...]:
     """Build citations, inventory, and complete field lineage for materialized public tables."""
 
     registry = verify_public_provenance(paths)
+    verify_materialized_datasets(paths.processed / "public", EXPECTED_PUBLIC_DATASETS)
     parquet_paths = sorted((paths.processed / "public").glob("*.parquet"))
-    if not parquet_paths:
-        raise LineageError("no normalized public tables were materialized")
     inventory = [
         {
             "source_id": source.source_id,
@@ -305,8 +320,7 @@ def verify_project_provenance(paths: ProjectPaths) -> None:
         source.source_id
         for source in load_registry(paths.root / "config/source_registry.yml").sources
     }
-    if not registered <= set(inventory["source_id"]):
-        raise LineageError("data source inventory is incomplete")
+    verify_inventory_sources(inventory, registered | set(FIRST_PARTY_INVENTORY_SOURCE_IDS))
     if lineage.empty or lineage.isna().any(axis=None):
         raise LineageError("variable lineage is incomplete")
     lineage_records = [

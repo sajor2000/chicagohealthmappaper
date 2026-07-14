@@ -62,6 +62,14 @@ _INTERVAL = re.compile(
     r"^\(\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*"
     r"([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*\)$"
 )
+_ACS_NUMERIC_SENTINELS = {
+    -999999999.0: "missing",
+    -888888888.0: "not_applicable",
+    -666666666.0: "unavailable",
+    -555555555.0: "controlled_estimate",
+    -333333333.0: "median_below_lower_bound",
+    -222222222.0: "median_above_upper_bound",
+}
 
 
 def _parse_numeric(value: Any, field: str) -> Any:
@@ -91,6 +99,18 @@ def _parse_interval(value: Any, field: str) -> Any:
     if not (math.isfinite(lower) and math.isfinite(upper) and lower <= upper):
         raise NormalizationError(f"{field} has a malformed numeric interval")
     return rendered
+
+
+def _decode_numeric_state(
+    value: Any, field: str, sentinels: Mapping[float, str]
+) -> tuple[Any, str]:
+    parsed = _parse_numeric(value, field)
+    if parsed is pd.NA:
+        return pd.NA, "missing_source"
+    state = sentinels.get(float(parsed))
+    if state is not None:
+        return pd.NA, state
+    return parsed, "reported"
 
 
 @dataclass(frozen=True)
@@ -236,6 +256,12 @@ def normalize_acs(
             moe_field = estimate_field.replace("_E", "_M", 1)
             if moe_field not in frame:
                 raise NormalizationError(f"ACS estimate {estimate_field} has no margin of error")
+            estimate, estimate_state = _decode_numeric_state(
+                source_row[estimate_field], estimate_field, _ACS_NUMERIC_SENTINELS
+            )
+            margin_of_error, margin_of_error_state = _decode_numeric_state(
+                source_row[moe_field], moe_field, _ACS_NUMERIC_SENTINELS
+            )
             row = _base_row(
                 source_id=source_id,
                 snapshot_id=snapshot_id,
@@ -243,7 +269,9 @@ def normalize_acs(
                 source_field_map={
                     "variable_id": estimate_field,
                     "estimate": estimate_field,
+                    "estimate_state": estimate_field,
                     "margin_of_error": moe_field,
+                    "margin_of_error_state": moe_field,
                 },
                 release_vintage=release_vintage,
                 geography_type="census_tract",
@@ -254,8 +282,10 @@ def normalize_acs(
                 variable_id=estimate_field.removesuffix("_E001")
                 if estimate_field.endswith("_E001")
                 else estimate_field.rsplit("_E", 1)[0],
-                estimate=_parse_numeric(source_row[estimate_field], estimate_field),
-                margin_of_error=_parse_numeric(source_row[moe_field], moe_field),
+                estimate=estimate,
+                estimate_state=estimate_state,
+                margin_of_error=margin_of_error,
+                margin_of_error_state=margin_of_error_state,
             )
             rows.append(row)
     return pd.DataFrame(rows)
@@ -404,17 +434,26 @@ def _svi_table(paths: ProjectPaths) -> pd.DataFrame:
     for index, raw in source.iterrows():
         geoid = validate_tract_geoid(str(raw["FIPS"]))
         for field in value_fields:
+            rank, rank_state = _decode_numeric_state(raw[field], field, {-999.0: "not_available"})
             row = _base_row(
                 source_id=source_id,
                 snapshot_id=f"{source_id}_2026-07-13",
                 source_record_id=f"{geoid}:{field}:{index}",
-                source_field_map={"variable_id": field, "svi_percentile_rank": field},
+                source_field_map={
+                    "variable_id": field,
+                    "svi_percentile_rank": field,
+                    "svi_percentile_rank_state": field,
+                },
                 release_vintage="CDC/ATSDR SVI 2022 corrected 2024-12-11",
                 geography_type="census_tract",
                 geography_id=geoid,
                 time_period="2022",
             )
-            row.update(variable_id=field, svi_percentile_rank=_parse_numeric(raw[field], field))
+            row.update(
+                variable_id=field,
+                svi_percentile_rank=rank,
+                svi_percentile_rank_state=rank_state,
+            )
             rows.append(row)
     return pd.DataFrame(rows)
 

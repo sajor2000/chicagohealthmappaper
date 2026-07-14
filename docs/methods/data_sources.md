@@ -106,7 +106,7 @@ positional contract.
 
 `outputs/provenance/` contains a 16-record data-source inventory (14 public registry
 snapshots, the restricted CAPriCORN/ChicagoHealthMap extract, and the archived website
-methods), 16 CSL JSON/BibTeX dataset citations, 1,768 field-lineage records, and an empty
+methods), 16 CSL JSON/BibTeX dataset citations, 2,709 field-lineage records, and an empty
 header-only table/figure registry because no Task 16 table or figure is registered for
 publication. CAPriCORN citations use the archived approved CONSCIENCE citation, extract
 date, and access restriction without exposing an absolute path. The methods glossary

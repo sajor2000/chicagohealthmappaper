@@ -28,8 +28,8 @@ version. No normalized table has an unqualified field named `prevalence`.
 | `chicago_health_atlas_life_expectancy` | `indicator_id`, `indicator_label`, `estimate`, `standard_error` | Exact published label `Life expectancy` and topic `VRLE`; not mortality. |
 | `chicago_health_atlas_mortality` | `indicator_id`, `indicator_label`, `estimate`, `standard_error` | Exact published label `All-cause mortality rate` and topic `VRDTHR`; not life expectancy. |
 | `cdc_places_current_tract` | `measure_id`, `measure_type`, `model_based_estimate`, `confidence_interval` | `measure_type` is always `model_based_estimate`; values are not direct survey or EHR prevalence. |
-| `census_acs_2022_5y`, `census_acs_2024_5y` | `variable_id`, `estimate`, `margin_of_error` | Each estimate remains paired with its exact ACS margin-of-error source field. |
-| `cdc_svi_2022_tract` | `variable_id`, `svi_percentile_rank` | Release-specific overall/theme ranks; not an invariant longitudinal scale. |
+| `census_acs_2022_5y`, `census_acs_2024_5y` | `variable_id`, `estimate`, `estimate_state`, `margin_of_error`, `margin_of_error_state` | Each estimate remains paired with its exact ACS margin-of-error source field. Documented negative Census sentinel codes become missing values with explicit unavailable, not-applicable, controlled, or open-ended-median states; they are never published as measurements. |
+| `cdc_svi_2022_tract` | `variable_id`, `svi_percentile_rank`, `svi_percentile_rank_state` | Release-specific overall/theme ranks; `-999` becomes missing with `not_available` state and is not an index value. Ranks are not an invariant longitudinal scale. |
 | `hrsa_health_centers_current` | `site_name`, `site_type`, `longitude`, `latitude` | Illinois site records; officially suppressible coordinates remain missing. |
 | `chicago_community_areas_current` | `community_area_name`, `geometry_wkt` | Exact valid 77-area polygon snapshot. |
 | `census_tiger_{2019,2020,2023,2024}_tract` | `state_fips`, `county_fips`, `geometry_wkt`, `crs`, `tract_vintage` | Cook County tract polygons retain their exact vintage; vintages are never silently joined. |

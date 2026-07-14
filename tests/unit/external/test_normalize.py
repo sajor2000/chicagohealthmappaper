@@ -74,7 +74,9 @@ def test_acs_keeps_estimate_and_moe_as_a_pair() -> None:
     assert result.loc[0, "source_field_map"] == {
         "variable_id": "B19013_E001",
         "estimate": "B19013_E001",
+        "estimate_state": "B19013_E001",
         "margin_of_error": "B19013_M001",
+        "margin_of_error_state": "B19013_M001",
     }
     assert "prevalence" not in result.columns
 
@@ -91,6 +93,47 @@ def test_numeric_normalizers_reject_malformed_source_values() -> None:
             ),
             **PROVENANCE,
         )
+
+
+def test_acs_documented_sentinels_are_states_not_measurements() -> None:
+    raw = pd.DataFrame(
+        {
+            "GEO_ID": [
+                "1400000US17031010100",
+                "1400000US17031010200",
+                "1400000US17031010300",
+            ],
+            "B19013_E001": ["-666666666", "-333333333", "-222222222"],
+            "B19013_M001": ["-666666666", "1200", "1300"],
+        }
+    )
+    result = normalize_acs(
+        raw,
+        source_id="census_acs_2024_5y",
+        snapshot_id="census_acs_2024_5y_2026-07-13",
+        release_vintage="2024 ACS 5-year",
+        time_period="2020-2024",
+    )
+    assert result["estimate"].isna().all()
+    assert result["estimate_state"].tolist() == [
+        "unavailable",
+        "median_below_lower_bound",
+        "median_above_upper_bound",
+    ]
+    assert pd.isna(result.loc[0, "margin_of_error"])
+    assert result.loc[0, "margin_of_error_state"] == "unavailable"
+
+
+def test_frozen_svi_missing_sentinels_are_not_published_as_ranks() -> None:
+    from chicagohealthmap.config import ProjectPaths
+    from chicagohealthmap.external.normalize import _svi_table
+
+    result = _svi_table(ProjectPaths.discover())
+    assert -999 not in set(result["svi_percentile_rank"].dropna())
+    missing = result.loc[result["geography_id"] == "17031980000"]
+    assert not missing.empty
+    assert missing["svi_percentile_rank"].isna().all()
+    assert set(missing["svi_percentile_rank_state"]) == {"not_available"}
     with pytest.raises(NormalizationError, match="B19013_M001.*malformed"):
         normalize_acs(
             pd.DataFrame(
