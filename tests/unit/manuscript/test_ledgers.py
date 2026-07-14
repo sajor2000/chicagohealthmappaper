@@ -132,6 +132,37 @@ def test_result_claim_requires_frozen_artifact(
         verify_ledgers(control_dir, contracts)
 
 
+def test_result_claim_requires_matching_number_artifact(
+    control_dir: Path, contracts
+) -> None:
+    _write_record(control_dir, "claim_ledger.csv", _valid_claim())
+    _write_record(
+        control_dir,
+        "number_ledger.csv",
+        _valid_number(artifact_id="different-artifact"),
+    )
+
+    with pytest.raises(
+        LedgerError, match="result claim R-001 has no matching number artifact"
+    ):
+        verify_ledgers(control_dir, contracts)
+
+
+@pytest.mark.parametrize(
+    "field", ["artifact_id", "checksum", "artifact_field", "code_version"]
+)
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_number_artifact_lineage_fields_are_required(
+    control_dir: Path, contracts, field: str, blank: str
+) -> None:
+    _write_record(control_dir, "number_ledger.csv", _valid_number(**{field: blank}))
+
+    with pytest.raises(
+        LedgerError, match=rf"number N-001 requires nonblank {field}"
+    ):
+        verify_ledgers(control_dir, contracts)
+
+
 def test_verified_non_result_claim_requires_independent_verifier(
     control_dir: Path, contracts
 ) -> None:
@@ -148,6 +179,50 @@ def test_verified_non_result_claim_requires_independent_verifier(
 
     with pytest.raises(
         LedgerError, match="verified claim M-001 lacks an independent verifier"
+    ):
+        verify_ledgers(control_dir, contracts)
+
+
+def test_verified_non_result_claim_requires_verification_date(
+    control_dir: Path, contracts
+) -> None:
+    _write_record(
+        control_dir,
+        "claim_ledger.csv",
+        _valid_claim(
+            claim_id="M-001",
+            claim_class="method",
+            support_strength="verified",
+            owner="J Doe",
+            verified_by="A Smith",
+            verified_date="",
+        ),
+    )
+
+    with pytest.raises(
+        LedgerError, match="verified claim M-001 lacks a verification date"
+    ):
+        verify_ledgers(control_dir, contracts)
+
+
+def test_verified_non_result_claim_rejects_self_verification(
+    control_dir: Path, contracts
+) -> None:
+    _write_record(
+        control_dir,
+        "claim_ledger.csv",
+        _valid_claim(
+            claim_id="M-001",
+            claim_class="method",
+            support_strength="verified",
+            owner=" J DOE ",
+            verified_by="j doe",
+            verified_date="2026-07-14",
+        ),
+    )
+
+    with pytest.raises(
+        LedgerError, match="verified claim M-001 cannot be self-verified"
     ):
         verify_ledgers(control_dir, contracts)
 
@@ -190,6 +265,28 @@ def test_ledger_ids_must_be_unique(
         verify_ledgers(control_dir, contracts)
 
 
+@pytest.mark.parametrize(
+    ("filename", "record", "label"),
+    [
+        ("claim_ledger.csv", _valid_claim(claim_id="   "), "claim ID is required"),
+        ("number_ledger.csv", _valid_number(number_id=""), "number ID is required"),
+        ("ai_use_ledger.csv", _valid_ai_use(ai_use_id="   "), "AI-use ID is required"),
+        ("issue_ledger.csv", _valid_issue(issue_id=""), "issue ID is required"),
+    ],
+)
+def test_ledger_ids_must_not_be_blank(
+    control_dir: Path,
+    contracts,
+    filename: str,
+    record: dict[str, str],
+    label: str,
+) -> None:
+    _write_record(control_dir, filename, record)
+
+    with pytest.raises(LedgerError, match=label):
+        verify_ledgers(control_dir, contracts)
+
+
 @pytest.mark.parametrize("mutation", ["missing", "extra", "reordered"])
 def test_headers_must_match_exact_schema(
     control_dir: Path, contracts, mutation: str
@@ -222,13 +319,90 @@ def test_invalid_record_schema_is_a_ledger_error(control_dir: Path, contracts) -
         verify_ledgers(control_dir, contracts)
 
 
+@pytest.mark.parametrize("status", ["resolved", "accepted_by_human"])
+@pytest.mark.parametrize("field", ["evidence", "owner", "resolution"])
+def test_closed_critical_issue_requires_accountable_disposition(
+    control_dir: Path, contracts, status: str, field: str
+) -> None:
+    changes = {
+        "status": status,
+        "evidence": "review report",
+        "owner": "J Doe",
+        "resolution": "corrected and independently checked",
+    }
+    changes[field] = "   "
+    _write_record(
+        control_dir,
+        "issue_ledger.csv",
+        _valid_issue(**changes),
+    )
+
+    with pytest.raises(
+        LedgerError, match=rf"issue I-001 with status {status} requires nonblank {field}"
+    ):
+        verify_ledgers(control_dir, contracts)
+
+
+@pytest.mark.parametrize(
+    ("filename", "record"),
+    [
+        (
+            "claim_ledger.csv",
+            _valid_claim(
+                claim_class="method",
+                support_strength="draft",
+                verified_date="2026-07-14T00:00:00",
+            ),
+        ),
+        ("ai_use_ledger.csv", _valid_ai_use(start_date="07/14/2026")),
+        ("ai_use_ledger.csv", _valid_ai_use(end_date="2026-7-14")),
+        ("ai_use_ledger.csv", _valid_ai_use(verified_date="2026-07-14 00:00:00")),
+    ],
+)
+def test_dates_require_exact_iso_calendar_lexical_form(
+    control_dir: Path, contracts, filename: str, record: dict[str, str]
+) -> None:
+    _write_record(control_dir, filename, record)
+
+    with pytest.raises(LedgerError, match=rf"{filename} row 1 is invalid"):
+        verify_ledgers(control_dir, contracts)
+
+
+def test_ai_use_date_range_must_be_ordered(control_dir: Path, contracts) -> None:
+    _write_record(
+        control_dir,
+        "ai_use_ledger.csv",
+        _valid_ai_use(start_date="2026-07-15", end_date="2026-07-14"),
+    )
+
+    with pytest.raises(LedgerError, match="ai_use_ledger.csv row 1 is invalid"):
+        verify_ledgers(control_dir, contracts)
+
+
+def test_unicode_decode_error_is_normalized(control_dir: Path, contracts) -> None:
+    (control_dir / "issue_ledger.csv").write_bytes(b"issue_id,description\n\xff\n")
+
+    with pytest.raises(
+        LedgerError, match="issue_ledger.csv is not a readable ledger"
+    ):
+        verify_ledgers(control_dir, contracts)
+
+
 def test_only_open_critical_issues_are_counted(control_dir: Path, contracts) -> None:
     records = [
         _valid_issue(issue_id="I-001", severity="critical", status="open"),
-        _valid_issue(issue_id="I-002", severity="critical", status="resolved"),
+        _valid_issue(
+            issue_id="I-002",
+            severity="critical",
+            status="resolved",
+            resolution="corrected",
+        ),
         _valid_issue(issue_id="I-003", severity="important", status="open"),
         _valid_issue(
-            issue_id="I-004", severity="critical", status="accepted_by_human"
+            issue_id="I-004",
+            severity="critical",
+            status="accepted_by_human",
+            resolution="accepted by named gate approver",
         ),
     ]
     pd.DataFrame(records).to_csv(control_dir / "issue_ledger.csv", index=False)

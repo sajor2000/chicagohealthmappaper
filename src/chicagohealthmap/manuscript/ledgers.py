@@ -1,11 +1,19 @@
-from dataclasses import dataclass
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Literal, TypeVar
+import re
+from typing import Literal, Self, TypeVar
 
 import pandas as pd  # type: ignore[import-untyped]
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    ValidationInfo,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from chicagohealthmap.manuscript.models import ManuscriptContracts
 
@@ -16,6 +24,21 @@ class LedgerError(ValueError):
 
 class LedgerModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
+
+
+def _validate_iso_date(value: object, *, optional: bool) -> object:
+    if optional and value == "":
+        return None
+    if not isinstance(value, str) or _ISO_DATE.fullmatch(value) is None:
+        raise ValueError("date must use YYYY-MM-DD")
+    try:
+        date.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError("date must be a valid YYYY-MM-DD calendar date") from error
+    return value
 
 
 class ClaimRecord(LedgerModel):
@@ -49,8 +72,8 @@ class ClaimRecord(LedgerModel):
 
     @field_validator("verified_date", mode="before")
     @classmethod
-    def empty_verified_date_is_none(cls, value: object) -> object:
-        return None if value == "" else value
+    def verified_date_is_iso_calendar_date(cls, value: object) -> object:
+        return _validate_iso_date(value, optional=True)
 
 
 class NumberRecord(LedgerModel):
@@ -85,10 +108,18 @@ class AiUseRecord(LedgerModel):
     human_verifier: str
     verified_date: date | None
 
-    @field_validator("verified_date", mode="before")
+    @field_validator("start_date", "end_date", "verified_date", mode="before")
     @classmethod
-    def empty_verified_date_is_none(cls, value: object) -> object:
-        return None if value == "" else value
+    def dates_use_iso_calendar_form(
+        cls, value: object, info: ValidationInfo
+    ) -> object:
+        return _validate_iso_date(value, optional=info.field_name == "verified_date")
+
+    @model_validator(mode="after")
+    def date_range_is_ordered(self) -> Self:
+        if self.end_date < self.start_date:
+            raise ValueError("end_date must not precede start_date")
+        return self
 
 
 class IssueRecord(LedgerModel):
@@ -129,7 +160,12 @@ def _read_records(
         raise LedgerError(f"{filename} is required")
     try:
         frame = pd.read_csv(path, keep_default_na=False, dtype=str)
-    except (OSError, pd.errors.ParserError, pd.errors.EmptyDataError) as error:
+    except (
+        OSError,
+        UnicodeDecodeError,
+        pd.errors.ParserError,
+        pd.errors.EmptyDataError,
+    ) as error:
         raise LedgerError(f"{filename} is not a readable ledger: {error}") from error
     if tuple(frame.columns) != headers:
         raise LedgerError(
@@ -153,6 +189,13 @@ def _require_unique(
         raise LedgerError(f"{label} IDs must be unique")
 
 
+def _require_nonblank_identifiers(
+    records: Sequence[LedgerModel], field: str, label: str
+) -> None:
+    if any(not str(getattr(record, field)).strip() for record in records):
+        raise LedgerError(f"{label} ID is required")
+
+
 def verify_ledgers(
     control_dir: Path, contracts: ManuscriptContracts
 ) -> LedgerReport:
@@ -173,11 +216,23 @@ def verify_ledgers(
         control_dir, "issue_ledger.csv", _ISSUE_HEADERS, IssueRecord
     )
 
+    _require_nonblank_identifiers(claims, "claim_id", "claim")
+    _require_nonblank_identifiers(numbers, "number_id", "number")
+    _require_nonblank_identifiers(ai_uses, "ai_use_id", "AI-use")
+    _require_nonblank_identifiers(issues, "issue_id", "issue")
     _require_unique(claims, "claim_id", "claim")
     _require_unique(numbers, "number_id", "number")
     _require_unique(ai_uses, "ai_use_id", "AI-use")
     _require_unique(issues, "issue_id", "issue")
 
+    for number in numbers:
+        for field in ("artifact_id", "checksum", "artifact_field", "code_version"):
+            if not str(getattr(number, field)).strip():
+                raise LedgerError(
+                    f"number {number.number_id} requires nonblank {field}"
+                )
+
+    number_artifact_ids = {number.artifact_id.strip() for number in numbers}
     for claim in claims:
         if claim.claim_class == "result" and (
             not claim.source_or_artifact_id.strip()
@@ -188,17 +243,41 @@ def verify_ledgers(
                 f"result claim {claim.claim_id} requires a frozen artifact"
             )
         if (
-            claim.claim_class != "result"
-            and claim.support_strength == "verified"
-            and not claim.verified_by.strip()
+            claim.claim_class == "result"
+            and claim.source_or_artifact_id.strip() not in number_artifact_ids
         ):
             raise LedgerError(
-                f"verified claim {claim.claim_id} lacks an independent verifier"
+                f"result claim {claim.claim_id} has no matching number artifact"
             )
+        if (
+            claim.claim_class != "result"
+            and claim.support_strength == "verified"
+        ):
+            if not claim.verified_by.strip():
+                raise LedgerError(
+                    f"verified claim {claim.claim_id} lacks an independent verifier"
+                )
+            if claim.verified_date is None:
+                raise LedgerError(
+                    f"verified claim {claim.claim_id} lacks a verification date"
+                )
+            if claim.verified_by.strip().casefold() == claim.owner.strip().casefold():
+                raise LedgerError(
+                    f"verified claim {claim.claim_id} cannot be self-verified"
+                )
 
     for record in ai_uses:
         if not record.human_verifier.strip() or record.verified_date is None:
             raise LedgerError(f"{record.ai_use_id} lacks human verification")
+
+    for issue in issues:
+        if issue.status in {"resolved", "accepted_by_human"}:
+            for field in ("evidence", "owner", "resolution"):
+                if not str(getattr(issue, field)).strip():
+                    raise LedgerError(
+                        f"issue {issue.issue_id} with status {issue.status} "
+                        f"requires nonblank {field}"
+                    )
 
     return LedgerReport(
         claims=len(claims),
