@@ -218,7 +218,6 @@ function addOperationalTable(sheet, range, name) {
   const table = sheet.tables.add(range, true, name);
   table.showHeaders = true;
   table.showFilterButton = true;
-  table.showBandedRows = false;
   return table;
 }
 ```
@@ -235,6 +234,7 @@ addOperationalTable(
 ```
 
 Do not table-wrap `Outputs`, because merged section bands intentionally reproduce the reference workbook.
+Create each table before the final header/body formatting pass so the explicit reference colors and borders remain authoritative over the table's default style.
 
 - [ ] **Step 3: Add status validation and conditional formatting**
 
