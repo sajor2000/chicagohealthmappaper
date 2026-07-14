@@ -83,16 +83,23 @@ def load_quality_checkpoint(path: Path) -> dict[str, Any]:
 
 
 def guard_review_paths(report_path: Path, decision_path: Path, project_root: Path) -> None:
-    """Keep repository-local notebook I/O inside disclosure-safe quality outputs."""
+    """Confine notebook input and output to disclosure-safe repository storage."""
 
     root = project_root.resolve()
     quality_root = (root / "outputs" / "quality").resolve()
-    for candidate in (report_path, decision_path):
-        resolved = candidate.resolve()
-        if resolved.is_relative_to(root) and not resolved.is_relative_to(quality_root):
+    if not quality_root.is_relative_to(root):
+        raise QualityCheckpointError(
+            "repository outputs/quality must not resolve outside the project root"
+        )
+    resolved_paths = tuple(candidate.resolve() for candidate in (report_path, decision_path))
+    for resolved in resolved_paths:
+        if resolved == quality_root or not resolved.is_relative_to(quality_root):
             raise QualityCheckpointError(
-                "review notebook cannot access repository source or raw-data storage"
+                "review paths must be strictly inside repository outputs/quality; "
+                "source or raw-data storage and external paths are forbidden"
             )
+    if resolved_paths[0] == resolved_paths[1]:
+        raise QualityCheckpointError("quality report and Gate 3 decision paths must differ")
 
 
 def schema_evidence_view(checkpoint: Mapping[str, Any]) -> pd.DataFrame:

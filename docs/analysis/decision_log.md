@@ -23,3 +23,10 @@ are required before this gate can be reconsidered.
 Machine-readable decision: ignored local artifact
 `outputs/quality/gate_3_decision.json`, produced deterministically by
 `notebooks/01_data_review.py` from `outputs/quality/ehr_quality.json`.
+
+For reproducibility, this project-coupled notebook is executed through the locked project
+environment (`pyproject.toml` and `uv.lock`) rather than a partial PEP 723 dependency
+block. This is a deliberate deviation from the generic notebook-plan recommendation:
+isolating marimo and pandas would omit the local `chicagohealthmap` package whose reviewed
+view logic defines the decision. Notebook input and output are confined to the resolved
+repository `outputs/quality` tree.

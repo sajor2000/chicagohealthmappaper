@@ -161,3 +161,30 @@ def test_review_paths_reject_repository_source_storage(tmp_path: Path) -> None:
 
     with pytest.raises(QualityCheckpointError, match="source or raw-data storage"):
         guard_review_paths(root / "data" / "raw" / "quality.json", root / "out.json", root)
+
+
+def test_review_paths_require_strict_quality_directory_containment(tmp_path: Path) -> None:
+    root = tmp_path / "project"
+    quality = root / "outputs" / "quality"
+    report = quality / "ehr_quality.json"
+
+    with pytest.raises(QualityCheckpointError, match="strictly inside"):
+        guard_review_paths(report, quality, root)
+
+    with pytest.raises(QualityCheckpointError, match="strictly inside"):
+        guard_review_paths(tmp_path / "external.json", quality / "decision.json", root)
+
+    with pytest.raises(QualityCheckpointError, match="must differ"):
+        guard_review_paths(report, report, root)
+
+
+def test_review_paths_reject_a_symlinked_quality_storage_root(tmp_path: Path) -> None:
+    root = tmp_path / "project"
+    external = tmp_path / "external"
+    root.mkdir()
+    external.mkdir()
+    (root / "outputs").symlink_to(external, target_is_directory=True)
+    quality = root / "outputs" / "quality"
+
+    with pytest.raises(QualityCheckpointError, match="must not resolve outside"):
+        guard_review_paths(quality / "report.json", quality / "decision.json", root)

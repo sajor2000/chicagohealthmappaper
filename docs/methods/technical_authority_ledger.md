@@ -56,9 +56,19 @@ the requested authority source.
   read from `/Users/jc-macbook14pro/.agents/skills/marimo-batch/SKILL.md`.
 - **Decision supported:** use a thin presentation notebook that reads only the frozen
   disclosure-safe JSON checkpoint, writes a byte-stable Gate 3 decision, and runs
-  unattended with repository-local defaults. PEP 723 metadata was not duplicated because
-  marimo and pandas are already locked project dependencies and the notebook is executed
-  through the project environment.
+  unattended with repository-local defaults.
+- **Documented plan/skill deviation:** Task 10 and the notebook skill recommend PEP 723
+  metadata. This notebook intentionally omits it because an isolated dependency block
+  listing marimo and pandas would be incomplete and misleading: the notebook imports the
+  local `chicagohealthmap` package and must run against the repository code under review.
+  The authoritative reproducibility contract is therefore `pyproject.toml` plus `uv.lock`,
+  executed as `uv run notebooks/01_data_review.py` from the project environment. A future
+  standalone distribution would require packaging the project itself, not duplicating a
+  partial dependency list in the notebook.
+- **I/O confinement:** both the checkpoint and decision paths must resolve strictly below
+  the repository's real `outputs/quality` directory. Direct external paths, the directory
+  itself, repository source/raw paths, and symlink ancestor escapes fail before a decision
+  is written.
 - **Affected code:** `notebooks/01_data_review.py`,
   `src/chicagohealthmap/quality/views.py`,
   `tests/integration/test_data_review_notebook.py`.
