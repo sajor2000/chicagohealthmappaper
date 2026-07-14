@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from chicagohealthmap.config import ProjectPaths
+from chicagohealthmap.external.normalize import verify_public_provenance
 from chicagohealthmap.sources.registry import load_registry
 
 
@@ -98,7 +99,7 @@ def citations_for_project(paths: ProjectPaths) -> tuple[DataCitation, ...]:
             organization=source.organization,
             title=source.dataset_title,
             version=source.release,
-            year=(re.findall(r"\d{4}", source.years[-1]) or ["2026"])[-1],
+            year=(re.findall(r"\d{4}", source.release) or [str(source.access_date.year)])[0],
             url=str(source.citation_url),
             accessed=source.access_date,
             catalog_id=source.catalog_id,
@@ -109,12 +110,13 @@ def citations_for_project(paths: ProjectPaths) -> tuple[DataCitation, ...]:
         [
             DataCitation(
                 source_id="capricorn_chicagohealthmap_export_2026_05_27",
-                organization="CONSCIENCE Project; CAPriCORN",
-                title=(
-                    "CONSCIENCE: CONnecting SCIence, ENgaging Chicago for Equity — "
-                    "restricted Chicago Health Map research extract"
+                organization="CONSCIENCE Project",
+                title="CONSCIENCE: CONnecting SCIence, ENgaging Chicago for Equity",
+                version=(
+                    "Chicago, IL: Rush Health Equity Data Analytics Studio, Rush University "
+                    "System for Health; CAPriCORN/ChicagoHealthMap extract 2026-05-27; "
+                    "access restricted"
                 ),
-                version="extract 2026-05-27",
                 year="2026",
                 url="https://chicagohealthmap.com/",
                 accessed=date(2026, 7, 13),
@@ -136,6 +138,7 @@ def citations_for_project(paths: ProjectPaths) -> tuple[DataCitation, ...]:
 
 
 def write_citations(paths: ProjectPaths) -> tuple[Path, Path]:
+    verify_public_provenance(paths)
     citations = citations_for_project(paths)
     if len({citation.citation_id for citation in citations}) != len(citations):
         raise CitationError("citation identifiers must be unique")

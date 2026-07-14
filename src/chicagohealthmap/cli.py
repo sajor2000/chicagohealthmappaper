@@ -134,7 +134,7 @@ def source_citations_command(citation_format: str = typer.Option("bibtex", "--fo
         csl_path, bib_path = write_citations(ProjectPaths.discover())
         selected = bib_path if citation_format == "bibtex" else csl_path
         typer.echo(selected.read_text(encoding="utf-8"), nl=False)
-    except (CitationError, OSError, ValidationError, yaml.YAMLError) as error:
+    except (CitationError, NormalizationError, OSError, ValidationError, yaml.YAMLError) as error:
         typer.echo(f"Citation rendering failed: {error}", err=True)
         raise typer.Exit(code=1) from None
 

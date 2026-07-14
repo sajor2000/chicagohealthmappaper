@@ -1,12 +1,18 @@
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
+from chicagohealthmap.config import ProjectPaths
+from chicagohealthmap.provenance import lineage as lineage_module
 from chicagohealthmap.provenance.lineage import (
     LineageError,
     LineageRecord,
     TableFigureSource,
     verify_artifact_references,
+    verify_materialized_datasets,
+    verify_lineage_matches_field_maps,
+    verify_project_provenance,
     verify_processed_fields,
     write_provenance_reports,
 )
@@ -74,3 +80,36 @@ def test_provenance_reports_are_deterministic(tmp_path: Path) -> None:
         "variable_lineage.csv",
         "table_figure_sources.csv",
     }
+
+
+def test_materialized_dataset_verification_fails_on_empty_or_missing_schema(tmp_path: Path) -> None:
+    with pytest.raises(LineageError, match="missing processed dataset.*places"):
+        verify_materialized_datasets(tmp_path, {"places"})
+
+    (tmp_path / "places.parquet").write_bytes(b"not read for inventory check")
+    with pytest.raises(LineageError, match="missing schema metadata.*places"):
+        verify_materialized_datasets(tmp_path, {"places"})
+
+
+def test_lineage_verification_rejects_normalized_name_as_invented_raw_field() -> None:
+    frame = pd.DataFrame(
+        {
+            "source_id": ["cdc_places_current_tract"],
+            "snapshot_id": ["cdc_places_current_tract_2026-07-13"],
+            "source_field_map": ['{"estimate":"bphigh_crudeprev"}'],
+            "estimate": [31.2],
+        }
+    )
+    false_lineage = [_lineage("estimate")]
+    false_lineage[0] = LineageRecord(**{**false_lineage[0].__dict__, "input_field": "estimate"})
+    with pytest.raises(LineageError, match="false input field.*bphigh_crudeprev"):
+        verify_lineage_matches_field_maps("cdc_places_current_tract", frame, false_lineage)
+
+
+def test_project_verification_fails_when_destructive_copy_has_all_parquet_deleted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = ProjectPaths.from_root(tmp_path)
+    monkeypatch.setattr(lineage_module, "verify_public_provenance", lambda _paths: None)
+    with pytest.raises(LineageError, match="missing processed dataset"):
+        verify_project_provenance(paths)

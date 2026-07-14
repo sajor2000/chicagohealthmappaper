@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from collections.abc import Iterable, Mapping
@@ -13,7 +14,10 @@ import pandas as pd  # type: ignore[import-untyped]
 import geopandas as gpd  # type: ignore[import-untyped]
 
 from chicagohealthmap.config import ProjectPaths
-from chicagohealthmap.external.geography import validate_tract_geoid
+from chicagohealthmap.external.geography import (
+    build_authoritative_tract_overlays,
+    validate_tract_geoid,
+)
 from chicagohealthmap.sources.registry import SourceRegistry, load_registry
 from chicagohealthmap.sources.snapshot import sha256_file
 
@@ -28,9 +32,65 @@ REQUIRED_PROVENANCE_COLUMNS = (
     "time_period",
 )
 
+EXPECTED_PUBLIC_DATASETS = frozenset(
+    {
+        "source_inventory",
+        "chicago_health_atlas_life_expectancy",
+        "chicago_health_atlas_mortality",
+        "cdc_places_current_tract",
+        "cdc_svi_2022_tract",
+        "hrsa_health_centers_current",
+        "chicago_community_areas_current",
+        "census_tiger_2019_tract",
+        "census_tiger_2020_tract",
+        "census_tiger_2023_tract",
+        "census_tiger_2024_tract",
+        "census_acs_2022_5y",
+        "census_acs_2024_5y",
+        "tract_community_overlay_2020",
+        "tract_community_overlay_2024",
+    }
+)
+
 
 class NormalizationError(ValueError):
     """A source cannot be normalized without inventing or losing meaning."""
+
+
+_MISSING_NUMERIC_TOKENS = frozenset({"", "NA", "N/A", "NULL"})
+_INTERVAL = re.compile(
+    r"^\(\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*"
+    r"([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*\)$"
+)
+
+
+def _parse_numeric(value: Any, field: str) -> Any:
+    if value is None or value is pd.NA or (isinstance(value, float) and math.isnan(value)):
+        return pd.NA
+    if isinstance(value, str) and value.strip().upper() in _MISSING_NUMERIC_TOKENS:
+        return pd.NA
+    try:
+        parsed = pd.to_numeric(value, errors="raise")
+    except (TypeError, ValueError) as error:
+        raise NormalizationError(f"{field} has a malformed numeric source value") from error
+    if not math.isfinite(float(parsed)):
+        raise NormalizationError(f"{field} has a malformed numeric source value")
+    return parsed
+
+
+def _parse_interval(value: Any, field: str) -> Any:
+    if value is None or value is pd.NA or (isinstance(value, float) and math.isnan(value)):
+        return pd.NA
+    rendered = str(value).strip()
+    if rendered.upper() in _MISSING_NUMERIC_TOKENS:
+        return pd.NA
+    match = _INTERVAL.fullmatch(rendered)
+    if match is None:
+        raise NormalizationError(f"{field} has a malformed numeric interval")
+    lower, upper = map(float, match.groups())
+    if not (math.isfinite(lower) and math.isfinite(upper) and lower <= upper):
+        raise NormalizationError(f"{field} has a malformed numeric interval")
+    return rendered
 
 
 @dataclass(frozen=True)
@@ -130,6 +190,8 @@ def normalize_places(
                     f"PLACES estimate {estimate_field} has no confidence interval"
                 )
             field_map = {
+                "measure_id": estimate_field,
+                "measure_type": estimate_field,
                 "model_based_estimate": estimate_field,
                 "confidence_interval": ci_field,
             }
@@ -146,8 +208,8 @@ def normalize_places(
             row.update(
                 measure_id=estimate_field,
                 measure_type="model_based_estimate",
-                model_based_estimate=pd.to_numeric(source_row[estimate_field], errors="coerce"),
-                confidence_interval=source_row[ci_field],
+                model_based_estimate=_parse_numeric(source_row[estimate_field], estimate_field),
+                confidence_interval=_parse_interval(source_row[ci_field], ci_field),
             )
             rows.append(row)
     return pd.DataFrame(rows)
@@ -178,7 +240,11 @@ def normalize_acs(
                 source_id=source_id,
                 snapshot_id=snapshot_id,
                 source_record_id=f"{raw_geoid}:{estimate_field}:{source_index}",
-                source_field_map={"estimate": estimate_field, "margin_of_error": moe_field},
+                source_field_map={
+                    "variable_id": estimate_field,
+                    "estimate": estimate_field,
+                    "margin_of_error": moe_field,
+                },
                 release_vintage=release_vintage,
                 geography_type="census_tract",
                 geography_id=geoid,
@@ -188,8 +254,8 @@ def normalize_acs(
                 variable_id=estimate_field.removesuffix("_E001")
                 if estimate_field.endswith("_E001")
                 else estimate_field.rsplit("_E", 1)[0],
-                estimate=pd.to_numeric(source_row[estimate_field], errors="coerce"),
-                margin_of_error=pd.to_numeric(source_row[moe_field], errors="coerce"),
+                estimate=_parse_numeric(source_row[estimate_field], estimate_field),
+                margin_of_error=_parse_numeric(source_row[moe_field], moe_field),
             )
             rows.append(row)
     return pd.DataFrame(rows)
@@ -215,7 +281,12 @@ def normalize_atlas(
             source_id=source_id,
             snapshot_id=snapshot_id,
             source_record_id=f"{source_row['a']}:{source_row['d']}:{geography_id}:{source_index}",
-            source_field_map={"estimate": "v", "standard_error": "se"},
+            source_field_map={
+                "indicator_id": "a",
+                "indicator_label": "a",
+                "estimate": "v",
+                "standard_error": "se",
+            },
             release_vintage=release_vintage,
             geography_type="chicago_community_area",
             geography_id=geography_id,
@@ -224,8 +295,8 @@ def normalize_atlas(
         row.update(
             indicator_id=str(source_row["a"]),
             indicator_label=indicator_label,
-            estimate=source_row["v"],
-            standard_error=source_row["se"],
+            estimate=_parse_numeric(source_row["v"], "v"),
+            standard_error=_parse_numeric(source_row["se"], "se"),
         )
         rows.append(row)
     return pd.DataFrame(rows)
@@ -248,6 +319,15 @@ def write_normalized_table(frame: pd.DataFrame, path: Path) -> Path:
         raise NormalizationError(f"normalized table is missing provenance columns: {missing}")
     if "prevalence" in frame.columns:
         raise NormalizationError("generic prevalence fields are prohibited")
+    output_fields = set(frame.columns) - set(REQUIRED_PROVENANCE_COLUMNS)
+    for row_number, field_map in enumerate(frame["source_field_map"]):
+        if not isinstance(field_map, Mapping):
+            raise NormalizationError(f"source_field_map row {row_number} must be a mapping")
+        unmapped = sorted(output_fields - set(field_map))
+        if unmapped:
+            raise NormalizationError(
+                f"source_field_map row {row_number} lacks output field(s): {', '.join(unmapped)}"
+            )
     path.parent.mkdir(parents=True, exist_ok=True)
     writable = frame.copy()
     writable["source_field_map"] = writable["source_field_map"].map(
@@ -328,13 +408,13 @@ def _svi_table(paths: ProjectPaths) -> pd.DataFrame:
                 source_id=source_id,
                 snapshot_id=f"{source_id}_2026-07-13",
                 source_record_id=f"{geoid}:{field}:{index}",
-                source_field_map={"svi_percentile_rank": field},
+                source_field_map={"variable_id": field, "svi_percentile_rank": field},
                 release_vintage="CDC/ATSDR SVI 2022 corrected 2024-12-11",
                 geography_type="census_tract",
                 geography_id=geoid,
                 time_period="2022",
             )
-            row.update(variable_id=field, svi_percentile_rank=raw[field])
+            row.update(variable_id=field, svi_percentile_rank=_parse_numeric(raw[field], field))
             rows.append(row)
     return pd.DataFrame(rows)
 
@@ -370,8 +450,8 @@ def _hrsa_table(paths: ProjectPaths) -> pd.DataFrame:
         row.update(
             site_name=raw["Site Name"],
             site_type=raw["Health Center Type"],
-            longitude=pd.to_numeric(raw[x], errors="coerce"),
-            latitude=pd.to_numeric(raw[y], errors="coerce"),
+            longitude=_parse_numeric(raw[x], x),
+            latitude=_parse_numeric(raw[y], y),
         )
         rows.append(row)
     return pd.DataFrame(rows)
@@ -429,6 +509,8 @@ def _tiger_table(paths: ProjectPaths, year: str) -> pd.DataFrame:
                 "state_fips": "STATEFP",
                 "county_fips": "COUNTYFP",
                 "geometry_wkt": "geometry",
+                "crs": "TIGER CRS metadata",
+                "tract_vintage": "TIGER release metadata",
             },
             release_vintage=f"TIGER/Line {year}",
             geography_type="census_tract",
@@ -472,6 +554,34 @@ def _acs_table_based(paths: ProjectPaths, year: str) -> pd.DataFrame:
     if not normalized:
         raise NormalizationError(f"ACS {year} snapshot has no Cook County tract rows")
     return pd.concat(normalized, ignore_index=True)
+
+
+def _overlay_tables(paths: ProjectPaths) -> dict[str, pd.DataFrame]:
+    tables: dict[str, pd.DataFrame] = {}
+    for year, frame in build_authoritative_tract_overlays(paths).items():
+        normalized = frame.copy()
+        normalized["source_record_id"] = (
+            normalized["geography_id"] + ":" + normalized["community_area_id"]
+        )
+        tiger_source = f"census_tiger_{year}_tract"
+        boundary_source = "chicago_community_areas_current"
+        field_map = {
+            "community_area_id": f"{boundary_source}:area_numbe",
+            "intersection_area": f"{tiger_source}:geometry|{boundary_source}:geometry",
+            "weight": f"{tiger_source}:geometry|{boundary_source}:geometry",
+            "covered_fraction": f"{tiger_source}:geometry|{boundary_source}:geometry",
+            "is_crossing_tract": f"{tiger_source}:geometry|{boundary_source}:geometry",
+            "is_sliver": f"{tiger_source}:geometry|{boundary_source}:geometry",
+            "boundary_source_id": f"{boundary_source}:source_id",
+            "boundary_snapshot_id": f"{boundary_source}:snapshot_id",
+            "tract_vintage": f"{tiger_source}:release",
+        }
+        normalized["source_field_map"] = [field_map.copy() for _ in range(len(normalized))]
+        normalized["release_vintage"] = f"TIGER/Line {year} × current community areas"
+        normalized["geography_type"] = "tract_to_chicago_community_area_overlay"
+        normalized["time_period"] = year
+        tables[f"tract_community_overlay_{year}"] = normalized
+    return tables
 
 
 def normalize_all_public(paths: ProjectPaths) -> NormalizationReport:
@@ -523,6 +633,7 @@ def normalize_all_public(paths: ProjectPaths) -> NormalizationReport:
             for year in ("2019", "2020", "2023", "2024")
         },
         **{f"census_acs_{year}_5y": _acs_table_based(paths, year) for year in ("2022", "2024")},
+        **_overlay_tables(paths),
     }
     artifacts: list[Path] = []
     for name, frame in tables.items():

@@ -3,7 +3,16 @@ from datetime import date
 
 import pytest
 
-from chicagohealthmap.provenance.citations import CitationError, DataCitation
+from chicagohealthmap.config import ProjectPaths
+from chicagohealthmap.external.normalize import NormalizationError
+from chicagohealthmap.provenance import citations as citations_module
+from chicagohealthmap.provenance.citations import (
+    CitationError,
+    DataCitation,
+    citations_for_project,
+)
+
+ROOT = ProjectPaths.discover()
 
 
 def _citation(**overrides: object) -> DataCitation:
@@ -55,3 +64,41 @@ def test_first_party_citation_describes_access_restriction_without_paths() -> No
     rendered = citation.to_bibtex()
     assert "access restricted" in rendered
     assert "/Users/" not in rendered
+
+
+def test_citation_materialization_verifies_snapshot_provenance_first(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def reject_unverified(_paths: ProjectPaths) -> None:
+        raise NormalizationError("unverified snapshot")
+
+    monkeypatch.setattr(
+        citations_module, "verify_public_provenance", reject_unverified, raising=False
+    )
+    with pytest.raises(NormalizationError, match="unverified snapshot"):
+        citations_module.write_citations(ProjectPaths.from_root(tmp_path))
+
+
+def test_places_citation_uses_2025_release_not_arbitrary_input_year() -> None:
+    places = next(
+        citation
+        for citation in citations_for_project(ROOT)
+        if citation.source_id == "cdc_places_current_tract"
+    )
+    assert places.year == "2025"
+    assert places.version.startswith("2025 release")
+
+
+def test_first_party_project_citation_uses_archived_approved_attribution_exactly() -> None:
+    citation = next(
+        item
+        for item in citations_for_project(ROOT)
+        if item.source_id == "capricorn_chicagohealthmap_export_2026_05_27"
+    )
+    assert citation.organization == "CONSCIENCE Project"
+    assert citation.title == "CONSCIENCE: CONnecting SCIence, ENgaging Chicago for Equity"
+    rendered = citation.to_bibtex()
+    assert "Rush Health Equity Data Analytics Studio" in rendered
+    assert "Rush University System for Health" in rendered
+    assert "extract 2026-05-27" in rendered
+    assert "access restricted" in rendered

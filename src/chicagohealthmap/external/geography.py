@@ -8,6 +8,8 @@ from dataclasses import dataclass
 import geopandas as gpd  # type: ignore[import-untyped]
 import pandas as pd  # type: ignore[import-untyped]
 
+from chicagohealthmap.config import ProjectPaths
+
 
 class GeographyError(ValueError):
     """Geography identity, geometry, CRS, or overlay weights are invalid."""
@@ -66,7 +68,6 @@ def build_tract_community_overlay(
         raise GeographyError("overlay requires a projected CRS for area weights")
     if "community_area_id" not in communities or not communities.geometry.is_valid.all():
         raise GeographyError("community areas require valid geometry and community_area_id")
-    tract_areas = tracts.set_index("GEOID").geometry.area
     intersections = gpd.overlay(
         tracts[["GEOID", "geometry"]],
         communities[["community_area_id", "geometry"]],
@@ -74,9 +75,10 @@ def build_tract_community_overlay(
         keep_geom_type=False,
     )
     intersections["intersection_area"] = intersections.geometry.area
-    intersections["weight"] = intersections.apply(
-        lambda row: row["intersection_area"] / tract_areas.loc[row["GEOID"]], axis=1
-    )
+    covered_areas = intersections.groupby("GEOID")["intersection_area"].transform("sum")
+    if (covered_areas <= 0).any():
+        raise GeographyError("overlay intersections must have positive area")
+    intersections["weight"] = intersections["intersection_area"] / covered_areas
     intersections = intersections.rename(columns={"GEOID": "geography_id"})
     weights = intersections[
         ["geography_id", "community_area_id", "intersection_area", "weight"]
@@ -90,3 +92,71 @@ def build_tract_community_overlay(
     slivers = weights.loc[weights["weight"] < sliver_tolerance].reset_index(drop=True)
     crossing = tuple(sorted(sums.index[weights.groupby("geography_id").size() > 1]))
     return OverlayResult(weights=weights, slivers=slivers, crossing_tract_ids=crossing)
+
+
+def build_authoritative_tract_overlays(
+    paths: ProjectPaths,
+    *,
+    sliver_tolerance: float = 1e-6,
+) -> dict[str, pd.DataFrame]:
+    """Build 2020/2024 area overlays from the verified frozen authoritative boundaries."""
+
+    community_path = (
+        paths.sources / "public/chicago_data_portal/snapshots/2026-07-13/original/"
+        "community_areas_igwz-8jzy/data/community_areas.geojson"
+    )
+    communities = gpd.read_file(community_path)
+    if len(communities) != 77 or communities.crs is None:
+        raise GeographyError("authoritative community-area snapshot is incomplete")
+    communities = communities.rename(columns={"area_numbe": "community_area_id"})
+    communities["community_area_id"] = communities["community_area_id"].astype(str).str.zfill(2)
+    communities = communities.to_crs("EPSG:3435")
+    city = communities.geometry.union_all()
+
+    overlays: dict[str, pd.DataFrame] = {}
+    for year in ("2020", "2024"):
+        tract_path = (
+            paths.sources
+            / f"public/us_census_tiger_line/snapshots/2026-07-13/original/{year}/tract/"
+            f"tl_{year}_17_tract.zip"
+        )
+        tracts = gpd.read_file(tract_path)
+        tracts = tracts.loc[
+            (tracts["STATEFP"].astype(str) == "17")
+            & (tracts["COUNTYFP"].astype(str).str.zfill(3) == "031")
+        ].copy()
+        if tracts.crs is None:
+            raise GeographyError(f"authoritative TIGER {year} snapshot has no CRS")
+        tracts = tracts.to_crs("EPSG:3435")
+        tracts["tract_vintage"] = year
+        tracts = tracts.loc[tracts.geometry.intersection(city).area > 0].copy()
+        tract_areas = tracts.set_index("GEOID").geometry.area
+        result = build_tract_community_overlay(
+            tracts,
+            communities,
+            sliver_tolerance=sliver_tolerance,
+        )
+        frame = result.weights.copy()
+        covered = frame.groupby("geography_id")["intersection_area"].transform("sum")
+        frame["covered_fraction"] = frame.apply(
+            lambda row: covered.loc[row.name] / tract_areas.loc[row["geography_id"]], axis=1
+        )
+        crossing = set(result.crossing_tract_ids)
+        sliver_keys = set(
+            zip(result.slivers["geography_id"], result.slivers["community_area_id"], strict=True)
+        )
+        frame["is_crossing_tract"] = frame["geography_id"].isin(crossing)
+        frame["is_sliver"] = [
+            (geoid, area_id) in sliver_keys
+            for geoid, area_id in zip(
+                frame["geography_id"], frame["community_area_id"], strict=True
+            )
+        ]
+        source_id = f"census_tiger_{year}_tract"
+        frame["source_id"] = source_id
+        frame["snapshot_id"] = f"{source_id}_2026-07-13"
+        frame["boundary_source_id"] = "chicago_community_areas_current"
+        frame["boundary_snapshot_id"] = "chicago_community_areas_current_2026-07-13"
+        frame["tract_vintage"] = year
+        overlays[year] = frame
+    return overlays

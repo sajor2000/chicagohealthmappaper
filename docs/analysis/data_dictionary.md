@@ -33,6 +33,7 @@ version. No normalized table has an unqualified field named `prevalence`.
 | `hrsa_health_centers_current` | `site_name`, `site_type`, `longitude`, `latitude` | Illinois site records; officially suppressible coordinates remain missing. |
 | `chicago_community_areas_current` | `community_area_name`, `geometry_wkt` | Exact valid 77-area polygon snapshot. |
 | `census_tiger_{2019,2020,2023,2024}_tract` | `state_fips`, `county_fips`, `geometry_wkt`, `crs`, `tract_vintage` | Cook County tract polygons retain their exact vintage; vintages are never silently joined. |
+| `tract_community_overlay_{2020,2024}` | `community_area_id`, `intersection_area`, `weight`, `covered_fraction`, crossing/sliver flags | Projected polygon intersections from frozen TIGER and City boundaries; weights sum to one across each tract's Chicago-intersecting area and retain both source snapshots. |
 | `source_inventory` | organization, title, catalog ID, license | One record for each of the 14 verified public registry sources; this is provenance, not an observation table. |
 
 The reusable geography contract requires 11-digit Illinois tract GEOIDs (`17`), Cook
