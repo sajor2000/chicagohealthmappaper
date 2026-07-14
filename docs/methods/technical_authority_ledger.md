@@ -1,5 +1,32 @@
 # Technical authority ledger
 
+## 2026-07-14 — bounded HTTP acquisition and retry behavior
+
+- **Ref MCP result:** one combined HTTPX/Tenacity documentation search returned official HTTPX
+  project documentation for the four timeout classes and streaming responses. The adopted pages
+  were the HTTPX repository's `docs/advanced/timeouts.md` fine-tuning section,
+  <https://github.com/encode/httpx/blob/master/docs/advanced/timeouts.md#fine-tuning-the-configuration>,
+  and `docs/compatibility.md` streaming-response section,
+  <https://github.com/encode/httpx/blob/master/docs/compatibility.md#streaming-responses>, both
+  accessed 2026-07-14. Ref returned no Tenacity document for the combined query; that absence is
+  retained rather than silently presented as a successful Tenacity lookup.
+- **Installed-version fallback:** local installed API help was inspected for `httpx.Timeout` and
+  `tenacity.Retrying` on 2026-07-14. Installed versions were HTTPX 0.28.1 and Tenacity 9.1.4.
+  HTTPX's installed signature accepts separate `connect`, `read`, `write`, and `pool` values.
+  Tenacity's installed controller accepts configurable sleep, stop, wait, and retry strategies.
+- **Decision supported:** use `httpx.Client.stream()` and `Response.iter_bytes()` with fixed
+  connect/read/write/pool timeouts of 20/120/120/20 seconds. Retry transport failures and exactly
+  HTTP 408, 425, 429, 500, 502, 503, and 504 for no more than five total attempts; cap exponential
+  delay and numeric or HTTP-date `Retry-After` at 60 seconds. Other 4xx responses are terminal.
+- **Tenacity adoption decision:** the generic retry library is retained in the locked environment
+  but is not used by this engine. An explicit five-attempt response loop makes the exact status
+  allowlist, safe `Retry-After` parsing, response-context closure, and injected no-sleep tests
+  directly auditable. This is narrower than Tenacity's default exception retry behavior.
+- **Affected code:** `src/chicagohealthmap/sources/http.py`,
+  `src/chicagohealthmap/sources/snapshot.py`, `src/chicagohealthmap/cli.py`,
+  `tests/unit/sources/test_http.py`, and
+  `tests/integration/sources/test_acquisition_cli.py`.
+
 ## 2026-07-14 — strict pipe ingestion and Parquet publication
 
 - **Authority attempt:** Ref MCP was queried for version-specific pandas and PyArrow

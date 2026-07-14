@@ -12,6 +12,7 @@ import sys
 from datetime import date, datetime, timezone
 from pathlib import Path, PureWindowsPath
 from types import TracebackType
+from collections.abc import Iterable
 from uuid import uuid4
 
 from chicagohealthmap.config import ProjectPaths
@@ -256,6 +257,43 @@ class SnapshotWriter:
         except BaseException:
             self.cleanup()
             raise
+
+    def write_chunks(self, relative_path: str, chunks: Iterable[bytes]) -> SnapshotFile:
+        """Stream chunks into staging with a bounded-memory hash and no overwrite."""
+        destination = self._destination(relative_path)
+        digest = hashlib.sha256()
+        created_destination = False
+        try:
+            with destination.open("xb") as handle:
+                created_destination = True
+                for chunk in chunks:
+                    handle.write(chunk)
+                    digest.update(chunk)
+                handle.flush()
+                os.fsync(handle.fileno())
+            _fsync_directory(destination.parent)
+            return self._record_file(relative_path, destination, digest.hexdigest())
+        except BaseException:
+            if created_destination:
+                destination.unlink(missing_ok=True)
+            self.cleanup()
+            raise
+
+    def annotate_file(
+        self,
+        relative_path: str,
+        *,
+        row_count: int | None = None,
+        page_count: int | None = None,
+    ) -> SnapshotFile:
+        """Attach validated logical counts to a staged file record."""
+        if self._finalized or relative_path not in self._files:
+            raise SnapshotError("snapshot file is not available for annotation")
+        record = self._files[relative_path].model_copy(
+            update={"row_count": row_count, "page_count": page_count}
+        )
+        self._files[relative_path] = record
+        return record
 
     def copy_file(self, source: Path, relative_path: str) -> SnapshotFile:
         """Copy a source file into staging and record its verified digest."""

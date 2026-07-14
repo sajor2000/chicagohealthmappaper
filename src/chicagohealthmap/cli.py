@@ -24,12 +24,14 @@ from chicagohealthmap.sources.first_party import (
     preserve_first_party,
     preserve_website_archives,
 )
-from chicagohealthmap.sources.models import SnapshotManifest
+from chicagohealthmap.sources.http import AcquisitionError, HttpAcquirer
+from chicagohealthmap.sources.models import SnapshotManifest, SourceSpec, Transport
 from chicagohealthmap.sources.registry import (
     export_acquisition_matrix_bytes,
     load_registry,
 )
 from chicagohealthmap.sources.snapshot import (
+    SnapshotWriter,
     SnapshotError,
     SnapshotExistsError,
     sha256_file,
@@ -324,16 +326,117 @@ def _canonical_registry_paths(paths: ProjectPaths) -> tuple[Path, Path]:
     )
 
 
+def _load_canonical_registry(paths: ProjectPaths):
+    registry_path, _ = _canonical_registry_paths(paths)
+    try:
+        return load_registry(registry_path)
+    except (OSError, UnicodeError, yaml.YAMLError, ValidationError):
+        typer.echo("Canonical source registry is missing or invalid", err=True)
+        raise typer.Exit(code=1) from None
+
+
+def _public_source_spec(source) -> SourceSpec:
+    try:
+        transport = Transport(source.transport)
+    except ValueError:
+        transport = Transport.http_file
+    return SourceSpec(
+        source_id=source.source_id,
+        organization=source.organization,
+        dataset_title=source.dataset_title,
+        transport=transport,
+        landing_url=source.landing_url,
+        documentation_url=source.documentation_url,
+        license=source.license,
+        snapshot_subdir=f"public/{source.source_id}",
+    )
+
+
+def _expected_content_types(endpoint: str) -> tuple[str, ...]:
+    suffix = Path(endpoint.split("?", 1)[0]).suffix.casefold()
+    return {
+        ".csv": ("text/csv", "application/csv", "application/octet-stream"),
+        ".geojson": ("application/geo+json", "application/json"),
+        ".json": ("application/json",),
+        ".zip": ("application/zip", "application/octet-stream"),
+    }.get(suffix, ())
+
+
+def _parse_snapshot_date(value: str) -> date:
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError as error:
+        raise typer.BadParameter(
+            "must use ISO YYYY-MM-DD format", param_hint="--snapshot-date"
+        ) from error
+    if value != parsed.isoformat():
+        raise typer.BadParameter("must use ISO YYYY-MM-DD format", param_hint="--snapshot-date")
+    return parsed
+
+
+def _select_registry_sources(registry, *, all_sources: bool, source_id: str | None):
+    if all_sources == (source_id is not None):
+        raise typer.BadParameter("select exactly one of --all or --source")
+    if all_sources:
+        return tuple(sorted(registry.sources, key=lambda item: item.source_id))
+    source = registry.by_id.get(source_id)
+    if source is None:
+        raise typer.BadParameter(f"unknown source: {source_id}", param_hint="--source")
+    return (source,)
+
+
+@sources_app.command("fetch")
+def fetch_sources_command(
+    all_sources: bool = typer.Option(False, "--all"),
+    source_id: str | None = typer.Option(None, "--source"),
+    snapshot_date: str = typer.Option(...),
+    dry_run: bool = typer.Option(False, "--dry-run"),
+) -> None:
+    """Plan or acquire canonical public sources into immutable dated snapshots."""
+    paths = ProjectPaths.discover()
+    registry = _load_canonical_registry(paths)
+    selected = _select_registry_sources(registry, all_sources=all_sources, source_id=source_id)
+    parsed_date = _parse_snapshot_date(snapshot_date)
+
+    for source in selected:
+        final_path = (
+            paths.sources / "public" / source.source_id / "snapshots" / parsed_date.isoformat()
+        )
+        if final_path.exists():
+            typer.echo(
+                f"Snapshot already finalized for {source.source_id} on {parsed_date.isoformat()}",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+
+    for source in selected:
+        acquirer = HttpAcquirer(
+            expected_content_types=_expected_content_types(str(source.endpoint_url))
+        )
+        plan = acquirer.plan(source)
+        if dry_run:
+            typer.echo(json.dumps(plan.model_dump(mode="json"), sort_keys=True))
+            continue
+        try:
+            with SnapshotWriter(paths, _public_source_spec(source), parsed_date) as writer:
+                manifest = acquirer.fetch(source, writer)
+        except SnapshotExistsError:
+            typer.echo(
+                f"Snapshot already finalized for {source.source_id} on {parsed_date.isoformat()}",
+                err=True,
+            )
+            raise typer.Exit(code=1) from None
+        except (AcquisitionError, SnapshotError, OSError, ValidationError):
+            typer.echo(f"Acquisition failed for {source.source_id}", err=True)
+            raise typer.Exit(code=1) from None
+        typer.echo(f"Fetched {source.source_id}: {len(manifest.files)} file(s)")
+
+
 @sources_app.command("list")
 def list_sources_command() -> None:
     """List credential-free public-source identity and verification metadata."""
     paths = ProjectPaths.discover()
-    registry_path, _ = _canonical_registry_paths(paths)
-    try:
-        registry = load_registry(registry_path)
-    except (OSError, yaml.YAMLError, ValidationError):
-        typer.echo("Canonical source registry is missing or invalid", err=True)
-        raise typer.Exit(code=1) from None
+    registry = _load_canonical_registry(paths)
     for source in sorted(registry.sources, key=lambda item: item.source_id):
         typer.echo(
             "\t".join(
@@ -418,10 +521,7 @@ def preserve_website_archives_command(
     )
 
 
-@sources_app.command("verify")
-def verify_source(
-    source: str = typer.Option(..., "--source"),
-) -> None:
+def _verify_first_party_source(source: str) -> None:
     """Verify the finalized first-party snapshot against its manifest."""
     paths = ProjectPaths.discover()
     configured_source, snapshot_date, expected_files = _first_party_settings(paths)
@@ -500,3 +600,81 @@ def verify_source(
         or unexpected_paths
     ):
         raise typer.Exit(code=1)
+
+
+def _verify_public_snapshot(snapshot: Path, source_id: str) -> None:
+    try:
+        if (
+            snapshot.is_symlink()
+            or (snapshot / "manifest.json").is_symlink()
+            or (snapshot / "checksums.sha256").is_symlink()
+        ):
+            raise ValueError("snapshot metadata must not use symlinks")
+        manifest = SnapshotManifest.model_validate_json((snapshot / "manifest.json").read_text())
+        if manifest.source_id != source_id or manifest.snapshot_date.isoformat() != snapshot.name:
+            raise ValueError("snapshot identity mismatch")
+        if manifest.snapshot_id != f"{source_id}_{snapshot.name}":
+            raise ValueError("snapshot ID mismatch")
+        paths = [record.path for record in manifest.files]
+        if len(paths) != len(set(paths)):
+            raise ValueError("duplicate manifest paths")
+        snapshot_root = snapshot.resolve(strict=True)
+        for record in manifest.files:
+            candidate = snapshot / record.path
+            if (
+                candidate.is_symlink()
+                or candidate.resolve(strict=True).parent != snapshot_root / Path(record.path).parent
+            ):
+                raise ValueError("snapshot path escape")
+            if candidate.stat().st_size != record.byte_count:
+                raise ValueError("snapshot byte count mismatch")
+            if sha256_file(candidate) != record.sha256:
+                raise ValueError("snapshot checksum mismatch")
+        expected_checksums = "".join(
+            f"{record.sha256}  {record.path}\n"
+            for record in sorted(manifest.files, key=lambda x: x.path)
+        )
+        if (snapshot / "checksums.sha256").read_text() != expected_checksums:
+            raise ValueError("checksum inventory mismatch")
+        observed = {
+            path.relative_to(snapshot).as_posix()
+            for path in snapshot.rglob("*")
+            if path.is_file() and path.name not in {"manifest.json", "checksums.sha256"}
+        }
+        if observed != set(paths):
+            raise ValueError("snapshot file inventory mismatch")
+    except (OSError, UnicodeError, ValueError, ValidationError):
+        typer.echo("Public snapshot verification failed", err=True)
+        raise typer.Exit(code=1) from None
+
+
+@sources_app.command("verify")
+def verify_source(
+    all_sources: bool = typer.Option(False, "--all"),
+    source: str | None = typer.Option(None, "--source"),
+) -> None:
+    """Verify finalized first-party or canonical public-source snapshots."""
+    if not all_sources and source == SOURCE_ID:
+        _verify_first_party_source(source)
+        return
+
+    paths = ProjectPaths.discover()
+    registry = _load_canonical_registry(paths)
+    selected = _select_registry_sources(registry, all_sources=all_sources, source_id=source)
+    snapshots: list[tuple[Path, str]] = []
+    for selected_source in selected:
+        root = paths.sources / "public" / selected_source.source_id / "snapshots"
+        if not root.exists():
+            continue
+        try:
+            snapshots.extend(
+                (candidate, selected_source.source_id)
+                for candidate in sorted(root.iterdir())
+                if candidate.is_dir()
+            )
+        except OSError:
+            typer.echo("Public snapshot verification failed", err=True)
+            raise typer.Exit(code=1) from None
+    for snapshot, source_id in snapshots:
+        _verify_public_snapshot(snapshot, source_id)
+    typer.echo(f"Verified public snapshots: {len(snapshots)}")

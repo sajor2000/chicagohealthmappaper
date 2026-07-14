@@ -1,0 +1,172 @@
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from chicagohealthmap.cli import app
+from chicagohealthmap.sources.snapshot import SnapshotWriter
+
+
+ROOT = Path(__file__).parents[3]
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (tmp_path / "config").mkdir()
+    (tmp_path / "sources" / "public" / "_registry").mkdir(parents=True)
+    shutil.copy2(ROOT / "config" / "source_registry.yml", tmp_path / "config")
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='fixture'\nversion='0'\n")
+    monkeypatch.setenv("CHICAGOHEALTHMAP_ROOT", str(tmp_path))
+    return tmp_path
+
+
+def test_fetch_dry_run_is_deterministic_credential_free_and_writes_nothing(project: Path) -> None:
+    runner = CliRunner()
+    args = [
+        "sources",
+        "fetch",
+        "--source",
+        "census_tiger_2024_tract",
+        "--snapshot-date",
+        "2026-07-14",
+        "--dry-run",
+    ]
+
+    first = runner.invoke(app, args)
+    second = runner.invoke(app, args)
+
+    assert first.exit_code == second.exit_code == 0, first.output
+    assert first.output == second.output
+    assert "census_tiger_2024_tract" in first.output
+    assert "tl_2024_17_tract.zip" in first.output
+    assert "authorization" not in first.output.casefold()
+    assert "cookie" not in first.output.casefold()
+    assert "api_key" not in first.output.casefold()
+    assert not list((project / "sources").glob("**/.staging/*"))
+    assert not list((project / "sources").glob("**/snapshots/2026-07-14"))
+
+
+def test_fetch_refuses_unknown_source_all_plus_source_and_bad_date(project: Path) -> None:
+    runner = CliRunner()
+    unknown = runner.invoke(
+        app,
+        ["sources", "fetch", "--source", "unknown", "--snapshot-date", "2026-07-14", "--dry-run"],
+    )
+    conflict = runner.invoke(
+        app,
+        [
+            "sources",
+            "fetch",
+            "--all",
+            "--source",
+            "census_tiger_2024_tract",
+            "--snapshot-date",
+            "2026-07-14",
+            "--dry-run",
+        ],
+    )
+    bad_date = runner.invoke(
+        app,
+        [
+            "sources",
+            "fetch",
+            "--source",
+            "census_tiger_2024_tract",
+            "--snapshot-date",
+            "07/14/2026",
+            "--dry-run",
+        ],
+    )
+
+    assert unknown.exit_code != 0 and "unknown source" in unknown.output.casefold()
+    assert conflict.exit_code != 0 and "exactly one" in conflict.output.casefold()
+    assert bad_date.exit_code != 0 and "yyyy-mm-dd" in bad_date.output.casefold()
+
+
+def test_fetch_all_refuses_any_invalid_registry_before_output(project: Path) -> None:
+    registry = project / "config" / "source_registry.yml"
+    registry.write_text(
+        registry.read_text().replace(
+            "https://www2.census.gov/geo/tiger/TIGER2024/TRACT/tl_2024_17_tract.zip",
+            "https://evil.example/data.zip",
+        )
+    )
+
+    result = CliRunner().invoke(
+        app, ["sources", "fetch", "--all", "--snapshot-date", "2026-07-14", "--dry-run"]
+    )
+
+    assert result.exit_code != 0
+    assert result.output == "Canonical source registry is missing or invalid\n"
+
+
+def test_fetch_refuses_a_finalized_snapshot_date(project: Path) -> None:
+    finalized = (
+        project / "sources" / "public" / "census_tiger_2024_tract" / "snapshots" / "2026-07-14"
+    )
+    finalized.mkdir(parents=True)
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "sources",
+            "fetch",
+            "--source",
+            "census_tiger_2024_tract",
+            "--snapshot-date",
+            "2026-07-14",
+            "--dry-run",
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "already finalized" in result.output.casefold()
+
+
+def test_verify_all_checks_every_finalized_public_snapshot(project: Path) -> None:
+    # No public snapshots is a valid deterministic inventory checkpoint.
+    result = CliRunner().invoke(app, ["sources", "verify", "--all"])
+
+    assert result.exit_code == 0, result.output
+    assert result.output == "Verified public snapshots: 0\n"
+
+
+def test_verify_rejects_conflicting_selectors_and_invalid_manifest(project: Path) -> None:
+    runner = CliRunner()
+    conflict = runner.invoke(
+        app,
+        ["sources", "verify", "--all", "--source", "census_tiger_2024_tract"],
+    )
+    snapshot = (
+        project / "sources" / "public" / "census_tiger_2024_tract" / "snapshots" / "2026-07-14"
+    )
+    snapshot.mkdir(parents=True)
+    (snapshot / "manifest.json").write_text(json.dumps({"secret": "must-not-print"}))
+    invalid = runner.invoke(app, ["sources", "verify", "--source", "census_tiger_2024_tract"])
+
+    assert conflict.exit_code != 0 and "exactly one" in conflict.output.casefold()
+    assert invalid.exit_code != 0
+    assert invalid.output == "Public snapshot verification failed\n"
+    assert "must-not-print" not in invalid.output
+
+
+def test_verify_rejects_a_snapshot_directory_symlink(project: Path, tmp_path: Path) -> None:
+    source_id = "census_tiger_2024_tract"
+    external = tmp_path / "external"
+    writer = SnapshotWriter(external, source_id, "2026-07-14")
+    writer.write_bytes("original/data.zip", b"not trusted through a symlink")
+    writer.finalize()
+    snapshots = project / "sources" / "public" / source_id / "snapshots"
+    snapshots.mkdir(parents=True)
+    (snapshots / "2026-07-14").symlink_to(
+        external / source_id / "snapshots" / "2026-07-14", target_is_directory=True
+    )
+
+    result = CliRunner().invoke(app, ["sources", "verify", "--source", source_id])
+
+    assert result.exit_code != 0
+    assert result.output == "Public snapshot verification failed\n"
