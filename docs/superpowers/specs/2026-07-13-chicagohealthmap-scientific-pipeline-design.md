@@ -105,6 +105,7 @@ ChicagoHealthMap-Data V1/
 │   │   └── decision_log.md
 │   ├── methods/
 │   │   ├── chicagohealthmap_methods.md
+│   │   ├── data_sources.md
 │   │   ├── evidence_matrix.md
 │   │   ├── manuscript_rules.md
 │   │   ├── research_tools.md
@@ -119,11 +120,17 @@ ChicagoHealthMap-Data V1/
 │   │       ├── original/
 │   │       └── extracted/
 │   └── public/
-│       ├── chicago_health_atlas/
-│       ├── census_acs/
-│       ├── cdc_places/
-│       ├── cdc_atsdr_svi/
-│       └── hrsa/
+│       ├── _registry/
+│       ├── chicago_health_atlas/snapshots/<date>/
+│       │   ├── original/
+│       │   ├── requests/
+│       │   └── metadata/
+│       ├── census_acs/snapshots/<date>/
+│       ├── census_tiger_line/snapshots/<date>/
+│       ├── cdc_places/snapshots/<date>/
+│       ├── cdc_atsdr_svi/snapshots/<date>/
+│       ├── hrsa/snapshots/<date>/
+│       └── chicago_data_portal/snapshots/<date>/
 ├── data/
 │   ├── interim/
 │   └── processed/
@@ -136,6 +143,7 @@ ChicagoHealthMap-Data V1/
 │   ├── measures.py
 │   ├── geography.py
 │   ├── external.py
+│   ├── acquire.py
 │   ├── selection.py
 │   ├── models.py
 │   ├── tables.py
@@ -150,6 +158,7 @@ ChicagoHealthMap-Data V1/
 │   └── 05_manuscript_outputs.py
 ├── outputs/
 │   ├── quality/
+│   ├── provenance/
 │   ├── tables/
 │   ├── figures/
 │   ├── models/
@@ -173,7 +182,7 @@ Every source snapshot will include a machine-readable manifest recording:
 - privacy and suppression notes; and
 - known methodological ambiguities.
 
-Public external sources will be cached as dated, immutable downloads. Acquisition code will never silently replace a prior snapshot. Processed tables will retain source-snapshot identifiers.
+Public external sources will be cached as dated, immutable API or official bulk-download snapshots. Acquisition code will never silently replace a prior snapshot. Processed tables will retain source-snapshot identifiers and variable-level lineage.
 
 ## 6. Data Ingestion and Quality Gates
 
@@ -195,16 +204,86 @@ The quality report will include:
 
 Suppressed zero values will not be interpreted as true absence. Until the export convention is documented, the pipeline will expose a `zero_or_suppressed` state and exclude those cells from analyses requiring known positive counts. No imputation of suppressed disease counts will be used in primary descriptive estimates.
 
-## 7. External Public Data
+## 7. External Public Data Acquisition, Organization, and Citation
 
-The pipeline will support dated acquisition and harmonization of:
+The pipeline will implement an API-first, registry-driven acquisition system. Every required external dataset must be retrievable programmatically from its authoritative publisher, saved as an immutable raw snapshot, organized under a consistent source folder, and accompanied by enough metadata to cite its exact origin. If an authoritative agency does not provide a stable API for the required release or geographic file, the only permitted fallback is a scripted download from the agency's official versioned bulk-download endpoint. Manual browser downloads and third-party mirrors may be used for exploration but cannot be the final reproducible source.
 
-- Chicago Health Atlas life expectancy, cause-specific mortality, and relevant chronic-disease indicators;
-- Census American Community Survey adult population and age, race/ethnicity, poverty, income, education, and insurance measures;
-- CDC PLACES hypertension, diabetes, COPD, and related health measures;
-- CDC/ATSDR Social Vulnerability Index themes;
-- HRSA health-center and service-delivery locations; and
-- other City of Chicago service-location data when source definitions and dates are adequate.
+### Expected acquisition matrix
+
+| Source family | Required content | Preferred acquisition route | Required origin record |
+|---|---|---|---|
+| Chicago Health Atlas | Life expectancy, cause-specific mortality, chronic-disease and demographic indicators | Official machine-readable API or documented export endpoint | Publishing organization, dataset and indicator title, definition, period, geography, URL, access date, and release/update date |
+| US Census Bureau ACS | Adult population, age, race and ethnicity, poverty, income, education, insurance, and housing | Official Census Data API using an explicit 5-year release and variable groups | US Census Bureau, survey/release, table and variable codes, query, geography, access date, and documentation URL |
+| US Census Bureau TIGER/Line | Tract and other required boundary geometries and geographic identifiers | Official programmatic or versioned TIGER/Line distribution | US Census Bureau, product/vintage, geography, file URL, access date, and technical documentation |
+| CDC PLACES | Hypertension, diabetes, COPD, and related model-based measures | Official Data.CDC.gov/Socrata API with dataset identifier, pagination, and release filters | CDC, PLACES release/model version, measure IDs, catalog ID, query, geography, access date, and methods URL |
+| CDC/ATSDR SVI | Overall and theme-level vulnerability measures | Official API/catalog endpoint when stable; otherwise official versioned bulk file | CDC/ATSDR, release year, geography, dataset identifier, URL, access date, and documentation |
+| HRSA | FQHC and service-delivery locations and approved organizational attributes | Official HRSA API, GIS feature service, or catalog endpoint when stable; otherwise official versioned bulk file | HRSA, dataset/program title, release/update date, endpoint/file URL, access date, and data dictionary |
+| Chicago Data Portal | Approved health, service, or facility-location datasets | Official Socrata API using the dataset identifier and a saved query | Originating City department, dataset title/ID, query, update date, URL, license, and access date |
+
+The matrix describes source families rather than asserting unverified endpoint URLs. During implementation, Tavily MCP will locate current authoritative documentation and Ref Context MCP will verify API behavior. A connector can be implemented only after its endpoint, versioning behavior, license, pagination, and geographic grain have been verified.
+
+Other Illinois, Cook County, CDC/NCHS, or public mortality and health datasets may be added only after the source registry documents why each is required, how it differs from Chicago Health Atlas measures, and which organization is authoritative.
+
+Before connector implementation, `sources/public/_registry/acquisition_matrix.csv` will record for every required dataset:
+
+1. analytical purpose and variables required;
+2. authoritative publishing organization and exact dataset title;
+3. official landing page, documentation URL, API endpoint, and catalog identifier;
+4. API query, geography, years, release/version, and expected row grain;
+5. authentication, rate-limit, and terms-of-use requirements;
+6. pagination or bulk-download method;
+7. license, official citation, update cadence, and retention requirements;
+8. expected schema, primary key, uncertainty fields, and suppression conventions;
+9. snapshot destination and original response format; and
+10. official fallback decision if the API is unavailable.
+
+`config/source_registry.yml` is the canonical executable registry. The acquisition-matrix CSV is a generated, human-reviewable export frozen at Gate 4; discrepancies between the two block acquisition.
+
+### Snapshot folder contract
+
+Each `sources/public/<source_id>/snapshots/<YYYY-MM-DD>/` directory will contain:
+
+- `original/`: byte-preserved API responses or official bulk files;
+- `requests/`: endpoint, method, redacted headers, ordered query parameters, body when applicable, pagination sequence, retrieval timestamps, status codes, and response content types;
+- `metadata/source.yml`: organization, dataset title, catalog ID, release, version, years, geography, definitions, license, update date, access date, and official landing/documentation URLs;
+- `metadata/citation.csl.json`: machine-readable dataset citation metadata;
+- `metadata/schema.json`: observed fields, types, row grain, keys, units, and suppression/uncertainty fields;
+- `checksums.sha256`: checksums for every preserved response or file; and
+- `manifest.json`: row counts, page counts, byte counts, retrieval status, parent snapshot identifiers, and validation results.
+
+Raw API responses will never be cleaned or reformatted in `sources/`. Normalized but source-faithful tables will be written to `data/interim/`; analysis-ready harmonized tables will be written to `data/processed/`. Every interim and processed row will retain `source_id`, `snapshot_id`, `source_record_id` when available, release/vintage, and geographic-vintage fields.
+
+### Acquisition command and network behavior
+
+The package will expose one acquisition interface with source-specific adapters:
+
+```bash
+uv run chicagohealthmap sources list
+uv run chicagohealthmap sources fetch --all --snapshot-date YYYY-MM-DD
+uv run chicagohealthmap sources fetch --source census_acs --snapshot-date YYYY-MM-DD
+uv run chicagohealthmap sources verify --all
+uv run chicagohealthmap sources citations --format bibtex
+```
+
+Each adapter will implement explicit timeouts, bounded retries with backoff, rate-limit handling, pagination completeness checks, content-type validation, schema-version checks, and atomic writes. API tokens, if required, will come from environment variables and will never be written to logs, manifests, notebooks, or Git. A completed snapshot will be immutable; a later retrieval creates a new dated snapshot even when the upstream service uses the same URL.
+
+Tests will replay stored fixtures and will not require a live network. A `--dry-run` mode will display endpoints, parameters, expected destinations, and required credentials without downloading data. An offline rebuild will use preserved raw responses rather than contacting external services.
+
+### Data origin, citation, and lineage
+
+Every first-party and public dataset will be cited as data, not merely mentioned by agency name. `docs/methods/data_sources.md` and generated files in `outputs/provenance/` will record the exact data-resource and dataset title, originating organization, release/extract/version, years, persistent or catalog identifier when available, landing and documentation URLs when disclosure permits, access date, license or data-use authority, local snapshot identifier, and official suggested citation when available.
+
+CAPriCORN and ChicagoHealthMap extracts will follow the same lineage requirements. Their source records will name the originating consortium/resource, extract date, geographic and temporal scope, methods snapshot, governance restrictions, and approved citation. Protected paths, credentials, and restricted metadata will not be exposed in public outputs; the public citation and data-availability statement will describe the resource and access conditions without revealing protected information.
+
+Every analysis variable will map to its original field name, definition, unit, geographic vintage, transformation steps, and source snapshot. The pipeline will generate:
+
+- `outputs/provenance/data_source_inventory.csv`, one row per source snapshot;
+- `outputs/provenance/variable_lineage.csv`, one row per analysis variable and contributing source field;
+- `outputs/provenance/table_figure_sources.csv`, mapping every table and figure to source snapshots and frozen result artifacts;
+- `outputs/provenance/data_sources.bib`, containing dataset citations; and
+- a human-readable Data Sources section for the manuscript or supplement.
+
+No table, figure, model, or manuscript estimate will be frozen unless all contributing variables resolve through the lineage files to immutable source snapshots. Public data will be cited to the originating organization and exact dataset/release, not merely to a website homepage, intermediary software package, or secondary aggregator.
 
 External variables will be joined only after confirming geography vintages. Crosswalks, boundary mismatches, and area-weighted transformations will be documented. Community-area analyses will not be created by naively assigning a tract to an area when a tract crosses a boundary.
 
@@ -466,7 +545,7 @@ Rules such as banning all semicolons, banning all digits from Methods, requiring
 
 Execution will be divided into auditable phases. A later phase cannot silently repair or bypass a failed earlier gate.
 
-The program is too broad for a single safe implementation plan. After this design is approved, Superpowers `writing-plans` will create a master roadmap and a detailed implementation plan for Phases 0 through 3. Later detailed plans will cover Phases 4 through 6 and Phases 7 through 9 after their prerequisite gates are reviewed. This decomposition does not narrow the program goal; it prevents later scientific choices from being buried inside a single implementation task.
+The program is too broad for a single safe implementation plan. After this design is approved, Superpowers `writing-plans` will create a master roadmap and a detailed implementation plan for Phases 0 through 4, including every external API connector, folder contract, citation artifact, and lineage check. Later detailed plans will cover Phases 5 through 6 and Phases 7 through 9 after their prerequisite gates are reviewed. This decomposition does not narrow the program goal; it prevents later scientific choices from being buried inside a single implementation task.
 
 ### Phase 0: Repository and research governance
 
@@ -509,13 +588,19 @@ The program is too broad for a single safe implementation plan. After this desig
 
 ### Phase 4: Public-data acquisition and harmonization
 
-- retrieve dated Chicago Health Atlas, Census ACS, CDC PLACES, SVI, HRSA, and approved city data;
-- preserve exact downloads and metadata;
-- validate definitions, years, uncertainty, geography vintages, and licenses;
-- construct reproducible tract/community-area crosswalks; and
+- complete and approve the acquisition matrix before downloading analytical data;
+- verify official endpoints, catalog identifiers, versions, licenses, pagination, and citation guidance using authoritative documentation;
+- implement and test registry-driven adapters for Chicago Health Atlas, Census ACS, Census TIGER/Line, CDC PLACES, CDC/ATSDR SVI, HRSA, and approved Chicago Data Portal datasets;
+- run dry-run acquisition and inspect the planned queries, variables, years, geographies, and destinations;
+- retrieve dated snapshots through official APIs or documented official bulk fallbacks;
+- preserve exact responses, request logs, checksums, schemas, manifests, and citation metadata;
+- validate page and row completeness, primary keys, definitions, years, uncertainty, suppression, geography vintages, update dates, and licenses;
+- normalize source-faithful interim tables while retaining record-level provenance;
+- construct reproducible tract/community-area crosswalks and analysis-ready tables with variable-level lineage;
+- generate the data-source inventory, citation bibliography, and table/figure source map; and
 - document temporal mismatch instead of treating asynchronous measures as contemporaneous.
 
-**Gate 4:** every external variable has a source, definition, vintage, transformation record, and explicit use decision.
+**Gate 4:** every required external dataset can be reacquired from an authoritative programmatic endpoint or approved official bulk fallback; every variable has an originating organization, exact dataset/release, citation, license, definition, vintage, immutable snapshot, transformation record, and explicit use decision.
 
 ### Phase 5: Disease discovery and case-study decision
 
@@ -577,7 +662,15 @@ Development will follow test-driven implementation. Tests will cover:
 - candidate coverage summaries;
 - geography and year filters;
 - immutable snapshot checksums;
+- acquisition-registry completeness and schema validation;
+- redaction of secrets from request manifests and logs;
+- API pagination, retry, timeout, rate-limit, and atomic-write behavior using fixtures;
+- source and snapshot row/page/count reconciliation;
+- official-bulk fallback behavior without silent source substitution;
 - external-source manifest validation;
+- dataset citation completeness and valid CSL/BibTeX generation;
+- variable-level lineage from processed fields to original source fields;
+- table/figure source-map completeness;
 - deterministic case-study scores;
 - model-input construction without outcome leakage;
 - expected notebook output artifacts;
@@ -589,6 +682,8 @@ Completion requires all of the following fresh checks:
 
 ```bash
 uv run pytest -q
+uv run chicagohealthmap sources verify --all
+uv run chicagohealthmap sources citations --format bibtex
 uv run marimo check notebooks/*.py
 uv run notebooks/01_data_review.py
 uv run notebooks/02_case_study_selection.py
@@ -608,9 +703,15 @@ The pipeline will stop rather than silently continue when:
 - a denominator definition changes across conditions within geography-year;
 - geography vintages cannot be reconciled reproducibly;
 - an external source lacks a usable date or definition;
-- a model includes suppressed cells as known zeros; or
+- an external dataset lacks a verified originating organization, exact title, release/vintage, license, or citable landing page;
+- an API response is incomplete, unpaginated, schema-incompatible, or cannot be tied to the saved request manifest;
+- acquisition would overwrite an existing immutable snapshot;
+- a required API is unavailable and no authoritative versioned bulk fallback has been approved;
+- an API credential appears in a log, manifest, notebook, output, or tracked file;
+- a processed external variable lacks field-level lineage to an original snapshot;
+- a model includes suppressed cells as known zeros;
 - notebook and frozen-model specifications disagree;
-- a manuscript table is reduced to an image-only artifact; or
+- a manuscript table is reduced to an image-only artifact;
 - a primary figure omits uncertainty, units, or a definition for suppression/reliability encoding.
 
 Scientific outputs will be withheld when effective coverage is inadequate under the prespecified reliability rule. The notebook will display the reason for withholding instead of returning a blank map or a misleading zero.
@@ -631,7 +732,11 @@ The implementation is successful when it produces:
 10. a clean scripted rebuild with passing tests and marimo validation;
 11. a reproducible literature search record and claim-level evidence matrix;
 12. a frozen study manifest linking every manuscript estimate to an approved output;
-13. STROBE and RECORD checklists plus a JAMA Health Forum compliance audit; and
-14. a disclosure-safe translation demonstration that clearly separates potential use from evaluated impact.
+13. STROBE and RECORD checklists plus a JAMA Health Forum compliance audit;
+14. a disclosure-safe translation demonstration that clearly separates potential use from evaluated impact;
+15. an approved external-data acquisition matrix covering every required API or official fallback;
+16. immutable public-data snapshots with request manifests, checksums, schemas, licenses, and machine-readable citations;
+17. generated data-source inventory, dataset bibliography, variable-lineage file, and table/figure source map; and
+18. a verified offline rebuild that uses cached raw external responses without contacting live APIs.
 
-The first implementation cycle will establish repository governance, preserve sources, complete the evidence/novelty search infrastructure, and build the ingestion and data-quality layers. Case-study selection and confirmatory modeling will begin only after the prerequisite evidence and data-review gates are approved.
+The first implementation cycle will establish repository governance, preserve first-party sources, complete the evidence/novelty search infrastructure, build the ingestion and data-quality layers, and acquire and organize all approved external public datasets with citations and lineage. Case-study selection and confirmatory modeling will begin only after the prerequisite evidence, data-review, and external-source gates are approved.
