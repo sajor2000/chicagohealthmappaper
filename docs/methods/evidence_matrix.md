@@ -2,7 +2,9 @@
 
 Execution date: 2026-07-14
 
-Paperclip repository: `chicagohealthmap-evidence`, branch `main`, commit `aa21fec7`
+Paperclip repository: `chicagohealthmap-evidence`, branch `main`; original seven-paper
+claim commit `aa21fec7`. The accepted corpus below is the six-claim subset confirmed
+`[OK]` by the controller's final live-status check.
 
 Investigator review: **pending**
 
