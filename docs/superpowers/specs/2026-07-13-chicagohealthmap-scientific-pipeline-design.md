@@ -1,21 +1,38 @@
 # ChicagoHealthMap Scientific Analysis Pipeline Design
 
-**Date:** 2026-07-13  
-**Primary journal target:** JAMA Health Forum, Original Investigation  
-**Population:** Adults aged 18 years or older  
-**Primary geography:** City of Chicago census tracts and 77 community areas  
+**Date:** 2026-07-13
+
+**First journal target:** JAMA Health Forum, Original Investigation
+
+**Population:** Adults aged 18 years or older
+
+**Primary geography:** City of Chicago census tracts and 77 community areas
+
 **Primary period:** 2022-2024, with 2019 as a pre-pandemic baseline and 2020-2021 treated as a temporal disruption period
 
-## 1. Objective
+## 1. Program Goal and First Research Product
 
-Build a reproducible Python and marimo analysis pipeline that converts the current ChicagoHealthMap/CAPriCORN exports into a scientifically auditable urban chronic-disease surveillance resource. The proposed original investigation will evaluate whether multisystem EHR-derived diagnosed proportions reveal small-area patterns associated with life-expectancy inequities and potentially useful for FQHC and community-based-organization planning.
+Design, build, and validate a reusable urban-health informatics research platform that converts ChicagoHealthMap/CAPriCORN electronic health record exports and public data into scientifically auditable evidence. The platform must support source preservation, phenotype and denominator validation, data-quality and representativeness assessment, disease discovery across all available conditions, prespecified statistical analysis, high-impact original research, local FQHC and community-based-organization planning, and adaptation by other cities with clinical data research networks.
 
-The pipeline will support two prespecified case studies:
+The platform is broader than a single manuscript. Its first research product will target a JAMA Health Forum Original Investigation describing the informatics resource and evaluating whether multisystem EHR-derived diagnosed proportions reveal reliability-qualified small-area patterns associated with life-expectancy inequities. Any operational implication will be framed as a planning demonstration or hypothesis unless actual health-system, FQHC, or CBO use and outcomes are evaluated.
 
-1. **Cardiometabolic burden:** hypertension and diabetes without documented complication, analyzed jointly and separately.
+Three disease targets are leading candidates for two case studies, subject to a formal data-review, evidence-review, and statistical-analysis-plan gate:
+
+1. **Cardiometabolic burden:** hypertension and diabetes without documented complication, examined jointly and separately.
 2. **Respiratory burden:** chronic obstructive pulmonary disease.
 
-Heart failure, cerebrovascular disease/stroke, and drug use disorder will remain secondary checks rather than additional primary case studies.
+Heart failure, cerebrovascular disease/stroke, and drug use disorder are comparator candidates. Hypertension, diabetes, and COPD will not be promoted merely because they produce the largest, most visually striking, or most statistically significant associations.
+
+### Program workstreams
+
+The platform will coordinate six linked but independently reviewable workstreams:
+
+1. **Evidence and novelty:** reproducible biomedical and current-web searches, full-text verification, and a claim-level evidence matrix.
+2. **Data resource:** immutable preservation, source provenance, phenotype definitions, denominator reconstruction, suppression handling, and geographic harmonization.
+3. **Scientific discovery:** quality-qualified screening of all available chronic-disease conditions before final case-study selection.
+4. **Statistical governance:** a versioned statistical analysis plan, explicit estimands, temporal alignment, spatial methods, multiplicity rules, and deviation logging.
+5. **Translation:** careful assessment of how disclosure-safe results could inform FQHC/CBO inquiry, with no claim of improved allocation or outcomes unless evaluated.
+6. **Dissemination:** reproducible marimo notebooks, Great Tables, JAMA-compatible figures and tables, a manuscript rule system, and reusable documentation for other cities.
 
 ## 2. Scientific Positioning
 
@@ -32,15 +49,15 @@ The main novelty is not another disease map. It is a reproducible framework that
 - shows how reliability-qualified information can guide local hypothesis generation and resource-planning conversations; and
 - can be adapted by other cities with clinical data research networks.
 
-## 3. Design Decisions Supported by the Current Data Review
+## 3. Preliminary Decisions Requiring Formal Confirmation
 
-The current export contains six years, 39 conditions, 77 community areas, and more than 342,000 tract-condition records. The three primary targets were selected because they jointly maximize scientific relevance, external comparability, and actionability.
+Preliminary reconnaissance indicates that the current export contains six years, 39 conditions, 77 community areas, and more than 342,000 tract-condition records. These counts and all following observations must be reproduced by the tested data-review pipeline before they may enter the manuscript. Hypertension, diabetes, and COPD currently lead because they appear to combine scientific relevance, external comparability, coverage, and potential actionability.
 
 - Hypertension has the strongest tract-level coverage and provides a stable small-area cardiometabolic signal.
 - Diabetes is completely available at the community-area level and sufficiently available at the tract level to examine overlap and divergence from hypertension.
 - COPD is nearly complete at the community-area level and aligns strongly with independent respiratory and mortality indicators, although tract-level small-cell suppression is more extensive.
 
-The released age-specific numerators cannot support direct age standardization for all three targets. Suppressed age cells are represented as zeros or otherwise lack enough information for reconstruction, especially for COPD. Consequently:
+Preliminary inspection suggests that the released age-specific numerators cannot support direct age standardization for all three targets. Suppressed age cells appear as zeros or otherwise lack enough information for reconstruction, especially for COPD. The formal data review must confirm the export convention and document the evidence. Unless a more complete authorized source resolves this limitation:
 
 - exported overall diagnosed proportions are the primary EHR measures;
 - area-level age composition is included as a covariate in adjusted ecological models;
@@ -62,8 +79,8 @@ analysis-ready Parquet tables
         |
         +--> data-review marimo notebook
         +--> case-study selection marimo notebook
-        +--> cardiometabolic marimo notebook
-        +--> COPD marimo notebook
+        +--> case-study 1 marimo notebook
+        +--> case-study 2 marimo notebook
         +--> manuscript-output marimo notebook
 ```
 
@@ -76,6 +93,10 @@ ChicagoHealthMap-Data V1/
 ├── uv.lock
 ├── config/
 │   ├── analysis.yml
+│   ├── manuscript/
+│   │   ├── core_integrity.yml
+│   │   ├── observational_ehr.yml
+│   │   └── jama_health_forum.yml
 │   └── source_registry.yml
 ├── docs/
 │   ├── analysis/
@@ -84,6 +105,8 @@ ChicagoHealthMap-Data V1/
 │   │   └── decision_log.md
 │   ├── methods/
 │   │   ├── chicagohealthmap_methods.md
+│   │   ├── evidence_matrix.md
+│   │   ├── manuscript_rules.md
 │   │   ├── research_tools.md
 │   │   └── visual_style.md
 │   └── superpowers/
@@ -122,8 +145,8 @@ ChicagoHealthMap-Data V1/
 ├── notebooks/
 │   ├── 01_data_review.py
 │   ├── 02_case_study_selection.py
-│   ├── 03_cardiometabolic_case_study.py
-│   ├── 04_copd_case_study.py
+│   ├── 03_case_study_1.py
+│   ├── 04_case_study_2.py
 │   └── 05_manuscript_outputs.py
 ├── outputs/
 │   ├── quality/
@@ -136,7 +159,9 @@ ChicagoHealthMap-Data V1/
 
 ## 5. Source Preservation and Provenance
 
-The existing pipe-delimited `.text` files will be moved without byte modification into the dated CAPriCORN snapshot. Before and after the move, SHA-256 checksums will be compared. The two supplied website scrape archives will be copied into the dated ChicagoHealthMap snapshot, extracted without overwriting either archive, and checksummed.
+The existing pipe-delimited `.text` files will be copied without byte modification into the dated CAPriCORN snapshot. Source and snapshot SHA-256 checksums will be compared, and the original files will remain in place unless later cleanup is explicitly approved. The two supplied website scrape archives will be copied into the dated ChicagoHealthMap snapshot, extracted without overwriting either archive, and checksummed.
+
+The archived ChicagoHealthMap website content will be treated as the definitive historical first-party record of how the displayed resource was described at that snapshot date. It will ground the resource Methods section, terminology, and interface behavior. If archived descriptions, exported fields, and empirical data behavior disagree, the discrepancy log will preserve all three sources and the manuscript will report the validated interpretation rather than silently privileging one.
 
 Every source snapshot will include a machine-readable manifest recording:
 
@@ -194,19 +219,45 @@ The methods and novelty review will deliberately triangulate four complementary 
 
 Search dates, exact queries, source restrictions, result identifiers, screening decisions, and cited records will be preserved in `docs/methods/research_tools.md` or machine-readable companion files. PubMed and Paperclip remain authoritative for biomedical claims. Tavily complements rather than replaces database searching, and Ref is used for software and API documentation rather than epidemiologic evidence.
 
-## 8. Case-Study Selection Framework
+The evidence workflow will proceed from broad retrieval to claim-level verification:
+
+1. PubMed MCP records reproducible searches for EHR-based public-health surveillance, small-area chronic-disease mapping, urban life-expectancy inequities, health-information exchange or clinical-data-research-network surveillance, and local resource allocation.
+2. Titles and abstracts are screened against documented inclusion and exclusion criteria, with reasons retained.
+3. Paperclip retrieves and reads eligible full texts and verifies methods, populations, geographic resolution, limitations, and novelty claims.
+4. Tavily MCP identifies current journal requirements, public agency methods, dataset documentation, city programs, and non-indexed reports; each material claim is traced to the originating authoritative page.
+5. Ref Context MCP verifies current marimo, Python, Great Tables, geospatial, statistical, and export APIs during implementation.
+6. `docs/methods/evidence_matrix.md` maps every important background, methods, novelty, and interpretation claim to a verified source and records whether evidence is direct or inferential.
+
+The manuscript may describe a pattern as novel or previously unreported only after the evidence matrix documents the search scope and finds no materially equivalent published analysis. Absence from a search will not be presented as proof that no prior work exists.
+
+## 8. Disease Discovery and Case-Study Selection Framework
 
 The case-study selection notebook will score the six prespecified candidates—hypertension, diabetes, COPD, heart failure, stroke, and drug use disorder—using criteria fixed before outcome modeling:
 
 1. community-area and tract analytic coverage;
 2. stability across 2022-2024;
 3. availability of independent comparator measures;
-4. association with life expectancy and aligned cause-specific mortality;
+4. prior epidemiologic evidence linking the condition to premature mortality and availability of aligned life-expectancy or cause-specific mortality outcomes;
 5. actionability for FQHCs and CBOs;
 6. phenotype interpretability and coding sensitivity; and
 7. novelty without overclaiming.
 
-The notebook will reproduce the selection of hypertension, diabetes, and COPD while showing why the other candidates were not promoted. It will not optimize the targets solely on the largest observed correlation.
+The notebook will evaluate whether hypertension, diabetes, and COPD remain the strongest defensible choices while showing the results for all six candidates. It will not be designed to reproduce a predetermined winner and will not use the magnitude or significance of the confirmatory life-expectancy association to choose targets. If investigators authorize outcome-informed discovery, the SAP must either define an independent discovery/validation split or label all resulting association analyses exploratory.
+
+### Case-study promotion gate
+
+A target may be promoted only when all of the following are satisfied:
+
+- its phenotype and denominator can be explained without mislabeling diagnosed proportion as prevalence;
+- community-area coverage supports comparative modeling and tract coverage supports the proposed descriptive use;
+- missingness and suppression are sufficiently characterized;
+- temporal alignment with external comparators and life-expectancy outcomes is defensible;
+- an independent public comparator or aligned mortality measure is available;
+- the evidence review identifies a meaningful scientific or implementation gap;
+- results remain interpretable after prespecified reliability and influential-area checks; and
+- the case study contributes a distinct lesson rather than duplicating another target.
+
+If a leading candidate fails the gate, the analysis will document the failure and select the highest-ranked defensible alternative before the confirmatory SAP is frozen. A disease will not be replaced after confirmatory outcome modeling merely because its association is null.
 
 ## 9. Statistical Analysis Plan Framework
 
@@ -220,12 +271,13 @@ The full statistical analysis plan will be finalized after the data-quality and 
 - Year 2019 is the pre-pandemic baseline.
 - Years 2020-2021 enter through period indicators and sensitivity analyses, not as the main contemporary estimate.
 
-### Primary measures
+### Provisional primary measures
 
-- Hypertension diagnosed proportion.
-- Diabetes-without-complication diagnosed proportion.
-- COPD diagnosed proportion.
+- Cardiometabolic diagnosed proportions, expected to include hypertension and diabetes without documented complication if they pass Gate 5.
+- Respiratory diagnosed proportion, expected to be COPD if it passes Gate 5.
 - Community-area life expectancy and aligned cause-specific mortality outcomes from public sources.
+
+The case-study decision at Gate 5 will replace this provisional list with the final measures before the SAP is frozen.
 
 ### Adjustment domains
 
@@ -250,8 +302,8 @@ Each notebook will be a valid marimo Python script with PEP 723 dependency metad
 
 - `01_data_review.py` presents the inventory, schemas, denominators, suppression, reliability, and demographic-representation results.
 - `02_case_study_selection.py` applies the prespecified candidate rubric and records the scientific selection decision.
-- `03_cardiometabolic_case_study.py` compares hypertension and diabetes overlap, divergence, temporal stability, external concordance, and life-expectancy associations.
-- `04_copd_case_study.py` evaluates respiratory patterns, external concordance, mortality alignment, and appropriate geographic-resolution limits.
+- `03_case_study_1.py` is expected to compare hypertension and diabetes overlap, divergence, temporal stability, external concordance, and life-expectancy associations if the cardiometabolic case study passes Gate 5.
+- `04_case_study_2.py` is expected to evaluate COPD respiratory patterns, external concordance, mortality alignment, and appropriate geographic-resolution limits if COPD passes Gate 5.
 - `05_manuscript_outputs.py` assembles only frozen, analysis-approved tables and figures; it does not refit models with different options.
 
 Widgets will control display choices such as year, condition, geography, and reliability threshold. Script mode will use prespecified defaults and execute without waiting for interaction. Heavy logic will remain in `src/chicagohealthmap/` so it can be unit-tested independently.
@@ -301,7 +353,220 @@ The exact style tokens, Great Tables helper functions, figure theme, export dime
 
 This contract is grounded in the [JAMA Health Forum Instructions for Authors](https://jamanetwork.com/journals/jama-health-forum/pages/instructions-for-authors), the [JAMA Network Technical Requirements for Figures](https://jamanetwork.com/DocumentLibrary/InstructionsForAuthors/TechnicalRequirementsforFigures.pdf), and the official [Great Tables documentation](https://posit-dev.github.io/great-tables/), all accessed July 13, 2026.
 
-## 12. Testing and Verification
+## 12. Manuscript Governance and Journal Adapters
+
+The manuscript system will not use a trial-specific prompt as a universal writing template. It will compose five explicit layers so scientific claims remain stable when a journal target changes.
+
+```text
+scientific-integrity core
+        |
+        v
+study-design module
+        |
+        v
+journal adapter
+        |
+        v
+study manifest + frozen results
+        |
+        v
+automated and human manuscript audit
+```
+
+### Scientific-integrity core
+
+Rules applying across journals will require:
+
+- no invented numbers, citations, study decisions, or results;
+- explicit placeholders and a consolidated missing-input report when information is unavailable;
+- a single source of truth for denominators, estimates, uncertainty, rounding, and terminology;
+- design-appropriate causal language;
+- clear distinction among prespecified, data-review-informed, exploratory, and post hoc decisions;
+- quantitative results with uncertainty rather than P values alone;
+- disclosure of multiplicity handling, null findings, fragile findings, and sensitivity-analysis consequences;
+- traceability from every manuscript number to a frozen output artifact;
+- interpretation confined to claims supported by the analysis and evidence matrix; and
+- reproducible software, package, source-snapshot, SAP, and manuscript-rule versions.
+
+Drafting Results before the Abstract and Title is the preferred internal workflow, but it is not treated as a journal requirement. Methods and Results will report outcomes and analyses in matching order. Results will quantify major findings early and avoid interpretive claims, but no mechanical rule will require every sentence to begin with a number.
+
+### Observational EHR and small-area design module
+
+The first design module will implement STROBE and the RECORD extension for routinely collected health data. It will require the manuscript to report:
+
+- study design, setting, dates, analytic geography, and unit of analysis;
+- adult inclusion criteria and the observed-health-system denominator;
+- source health systems and capture limitations to the extent disclosure rules permit;
+- diagnosis phenotype definitions, code lists, lookback periods when applicable, and validation evidence;
+- suppression, missingness, linkage, geography vintage, and temporal-alignment methods;
+- ecological and spatial-model assumptions and diagnostics;
+- differences between EHR-diagnosed proportions and population prevalence;
+- selection, access, coding, encounter-intensity, and representativeness limitations;
+- privacy and data-governance restrictions; and
+- whether each objective or hypothesis was formulated before outcome modeling or after results were known.
+
+The module will prohibit causal claims about chronic diseases and life expectancy. It will also prohibit claims that the resource improves allocation, access, or health outcomes unless those effects are directly evaluated.
+
+### JAMA Health Forum adapter
+
+The first journal adapter will enforce the current JAMA Health Forum Original Investigation requirements verified on July 13, 2026:
+
+- main text no longer than 3000 words;
+- no more than 5 combined main tables and figures;
+- 50 to 75 references for the Original Investigation article type;
+- a structured abstract no longer than 350 words with separate submission headings for Importance, Objective, Design, Setting, Participants, Exposures, Main Outcomes and Measures, Results, and Conclusions and Relevance;
+- a 75- to 100-word Key Points section containing Question, Findings, and Meaning;
+- a concise, nondeclarative research title no longer than 100 characters including spaces;
+- no observational study-design label in the title or subtitle;
+- a declared study type, Data Sharing Statement, and applicable EQUATOR checklists;
+- JAMA/AMA statistical presentation, including absolute quantities or rates and uncertainty before P values when applicable;
+- health-policy or health-care-delivery relevance without speculation or overgeneralization;
+- editable tables in the manuscript file and separately supplied figures in accepted formats; and
+- acknowledgments covering contributions, data access and responsibility, funding and sponsor role, conflicts, and reportable AI-assisted writing or editing.
+
+Trial Registration, CONSORT-AI, treatment arms, intention-to-treat analysis, intervention fidelity, adverse-event reporting, number needed to treat, and trial power calculations will not activate for this observational resource study. The title, abstract, and section rules will be reverified against the live journal instructions immediately before submission.
+
+### Study manifest and frozen-result contract
+
+Before manuscript drafting, a machine-readable study manifest must identify:
+
+1. primary and secondary objectives and estimands;
+2. final study-design classification;
+3. population, geography, study period, and data cut;
+4. phenotype, denominator, suppression, reliability, and exclusion definitions;
+5. public sources and temporal/geographic crosswalks;
+6. covariates, models, diagnostics, multiplicity, and sensitivity analyses;
+7. case-study selection decision and its date;
+8. IRB, data-use, privacy, and sharing constraints;
+9. SAP, code, package, and source-snapshot versions; and
+10. authorship, funding, data-access responsibility, and AI-disclosure inputs.
+
+`05_manuscript_outputs.py` will read only the approved manifest and frozen outputs. It will not choose outcomes, refit models, modify precision, or infer missing values while rendering the paper.
+
+### Manuscript audit
+
+The final audit will check:
+
+- all required inputs and unresolved placeholders;
+- objective, estimand, denominator, terminology, and numerical consistency;
+- text-table-figure-supplement agreement;
+- traceability of every principal estimate to a model artifact;
+- unlicensed causal verbs, prevalence mislabeling, and unsupported novelty claims;
+- prespecification and post hoc labels;
+- multiplicity language and sensitivity-result disclosure;
+- word, title-character, abstract, Key Points, reference, and table/figure limits;
+- JAMA abstract headings and title restrictions;
+- STROBE and RECORD checklist coverage;
+- Data Sharing Statement, funding, conflicts, data-access statement, and AI disclosure; and
+- reference existence and claim support, with no language-model-generated reference metadata accepted without source verification.
+
+Rules such as banning all semicolons, banning all digits from Methods, requiring identical wording in every section, requiring every Results sentence to begin with a number, or requiring the Discussion to end with a particular hedge word will not be implemented because they are not reliable scientific or JAMA requirements.
+
+## 13. Execution Phases and Decision Gates
+
+Execution will be divided into auditable phases. A later phase cannot silently repair or bypass a failed earlier gate.
+
+The program is too broad for a single safe implementation plan. After this design is approved, Superpowers `writing-plans` will create a master roadmap and a detailed implementation plan for Phases 0 through 3. Later detailed plans will cover Phases 4 through 6 and Phases 7 through 9 after their prerequisite gates are reviewed. This decomposition does not narrow the program goal; it prevents later scientific choices from being buried inside a single implementation task.
+
+### Phase 0: Repository and research governance
+
+- confirm the isolated Git worktree and branch;
+- inventory existing files without modifying source content;
+- record data-use and privacy constraints;
+- establish configuration, decision-log, provenance, testing, and output conventions; and
+- verify availability and roles of Superpowers, PubMed MCP, Paperclip, Tavily MCP, Ref Context MCP, and the official marimo skills.
+
+**Gate 0:** repository boundaries, source ownership, and protected-data rules are explicit.
+
+### Phase 1: Immutable source preservation
+
+- checksum and preserve CAPriCORN exports;
+- copy, checksum, and extract both ChicagoHealthMap website archives without overwriting originals;
+- create first-party manifests and methods provenance; and
+- identify duplicates, unexplained versions, and missing expected files.
+
+**Gate 1:** every first-party byte is accounted for and reproducibly traceable.
+
+### Phase 2: Evidence and novelty review
+
+- execute and save PubMed MCP searches;
+- screen results and use Paperclip for full-text verification;
+- use Tavily MCP for public-agency methods, current journal rules, and non-indexed urban-health reports;
+- use Ref Context MCP for current technical documentation when implementation choices are evaluated; and
+- build the evidence matrix and novelty map.
+
+**Gate 2:** each proposed case study has a documented literature gap, comparator evidence, and defensible public-health rationale.
+
+### Phase 3: Schema, denominator, phenotype, and quality review
+
+- implement schema-aware ingestion with test fixtures;
+- validate keys, field types, ratios, denominators, dates, and geographic identifiers;
+- characterize suppression, zero semantics, missingness, reliability, capture, and representation;
+- reconcile archived website methods with exported fields; and
+- produce the deterministic `01_data_review.py` notebook and quality report.
+
+**Gate 3:** the team can state exactly what each measure means, what it does not mean, and which cells are analytically usable. Unresolved denominator or suppression semantics block modeling.
+
+### Phase 4: Public-data acquisition and harmonization
+
+- retrieve dated Chicago Health Atlas, Census ACS, CDC PLACES, SVI, HRSA, and approved city data;
+- preserve exact downloads and metadata;
+- validate definitions, years, uncertainty, geography vintages, and licenses;
+- construct reproducible tract/community-area crosswalks; and
+- document temporal mismatch instead of treating asynchronous measures as contemporaneous.
+
+**Gate 4:** every external variable has a source, definition, vintage, transformation record, and explicit use decision.
+
+### Phase 5: Disease discovery and case-study decision
+
+- apply the prespecified six-candidate rubric without using confirmatory outcome significance as the selector;
+- review coverage, stability, comparators, phenotype interpretability, novelty, distinct scientific contribution, and potential local relevance;
+- run only selection-authorized descriptive diagnostics; and
+- document the promoted and rejected targets with reasons in `02_case_study_selection.py` and the decision log.
+
+**Gate 5:** investigators approve the two case studies before confirmatory models are run. The leading expectation remains cardiometabolic hypertension/diabetes plus respiratory COPD, but the gate may select a defensible alternative if data or evidence fail.
+
+### Phase 6: Statistical analysis plan freeze
+
+- finalize objectives, estimands, units, periods, covariates, interactions, spatial methods, reliability thresholds, multiplicity treatment, diagnostics, and sensitivity analyses;
+- distinguish confirmatory, supportive, exploratory, and post hoc analyses;
+- define table and figure shells before viewing confirmatory results;
+- version and sign the SAP and study manifest; and
+- record any later deviation with date, reason, and effect on interpretation.
+
+**Gate 6:** no confirmatory association model runs until the SAP and manifest are approved.
+
+### Phase 7: Analysis implementation and validation
+
+- implement models and result schemas with test-driven development;
+- execute community-area primary models and tract-level descriptive analyses;
+- quantify temporal stability and pandemic-period disruption;
+- assess spatial dependence, influential areas, missingness, reliability thresholds, and model fit;
+- triangulate with independent public measures; and
+- generate frozen model artifacts for scientific review.
+
+**Gate 7:** independent numerical and scientific validation confirms that outputs match the SAP, diagnostics are acceptable, and null or fragile findings are retained.
+
+### Phase 8: Translation demonstration
+
+- overlay disclosure-safe reliability-qualified patterns with FQHC/CBO or service locations;
+- define examples of questions local organizations might investigate;
+- document false-positive, stigma, ecological-inference, and data-refresh risks; and
+- separate observed association from proposed use.
+
+**Gate 8:** translation language is approved as a planning demonstration, not evidence of improved allocation or health outcomes.
+
+### Phase 9: Publication artifacts
+
+- build the two approved case-study marimo notebooks using the official marimo skills;
+- freeze Great Tables and JAMA-style figures from approved results;
+- assemble Key Points, abstract, manuscript, supplement, reporting checklists, and data-sharing material through the journal adapter;
+- verify every reference and novelty claim through the evidence matrix; and
+- run the manuscript audit and a clean rebuild.
+
+**Gate 9:** all reproducibility, scientific, reporting, privacy, and journal-format checks pass before the manuscript is considered submission-ready.
+
+## 14. Testing and Verification
 
 Development will follow test-driven implementation. Tests will cover:
 
@@ -327,14 +592,14 @@ uv run pytest -q
 uv run marimo check notebooks/*.py
 uv run notebooks/01_data_review.py
 uv run notebooks/02_case_study_selection.py
-uv run notebooks/03_cardiometabolic_case_study.py
-uv run notebooks/04_copd_case_study.py
+uv run notebooks/03_case_study_1.py
+uv run notebooks/04_case_study_2.py
 uv run notebooks/05_manuscript_outputs.py
 ```
 
 The pipeline will also be rerun after deleting `data/interim/`, `data/processed/`, and generated outputs to demonstrate that all derived artifacts can be rebuilt from preserved sources.
 
-## 13. Error Handling and Scientific Stop Rules
+## 15. Error Handling and Scientific Stop Rules
 
 The pipeline will stop rather than silently continue when:
 
@@ -350,7 +615,7 @@ The pipeline will stop rather than silently continue when:
 
 Scientific outputs will be withheld when effective coverage is inadequate under the prespecified reliability rule. The notebook will display the reason for withholding instead of returning a blank map or a misleading zero.
 
-## 14. Deliverables and Success Criteria
+## 16. Deliverables and Success Criteria
 
 The implementation is successful when it produces:
 
@@ -358,11 +623,15 @@ The implementation is successful when it produces:
 2. an explicit data dictionary and methods discrepancy log;
 3. tested analysis-ready tables for adults aged 18 years or older;
 4. a reproducible data-quality report;
-5. a transparent six-candidate selection notebook supporting the three chosen targets;
+5. a transparent six-candidate selection notebook documenting the approved case-study decision;
 6. a reviewed and versioned statistical analysis plan;
-7. marimo notebooks for the cardiometabolic and COPD case studies;
+7. marimo notebooks for the two approved case studies, expected to be cardiometabolic hypertension/diabetes and respiratory COPD if they pass the promotion gate;
 8. Great Tables review artifacts plus editable JAMA-compatible Word/Excel tables;
 9. publication-quality, source-traceable vector figures within JAMA Health Forum limits; and
-10. a clean scripted rebuild with passing tests and marimo validation.
+10. a clean scripted rebuild with passing tests and marimo validation;
+11. a reproducible literature search record and claim-level evidence matrix;
+12. a frozen study manifest linking every manuscript estimate to an approved output;
+13. STROBE and RECORD checklists plus a JAMA Health Forum compliance audit; and
+14. a disclosure-safe translation demonstration that clearly separates potential use from evaluated impact.
 
-The first implementation cycle will build the preservation, ingestion, quality, and selection layers. Confirmatory case-study modeling will begin only after the resulting data review and statistical analysis plan are reviewed.
+The first implementation cycle will establish repository governance, preserve sources, complete the evidence/novelty search infrastructure, and build the ingestion and data-quality layers. Case-study selection and confirmatory modeling will begin only after the prerequisite evidence and data-review gates are approved.
