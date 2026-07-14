@@ -2,6 +2,7 @@ from collections.abc import Callable
 from copy import deepcopy
 import json
 from pathlib import Path
+import shutil
 from typing import Any
 import warnings
 
@@ -181,3 +182,27 @@ def test_contracts_deep_copy_remains_equal_and_immutable() -> None:
     for mapping, key in ((copied.agents, "results_agent"), (copied.gates, "M1")):
         with pytest.raises(TypeError):
             mapping[key] = mapping[key]
+
+
+@pytest.mark.parametrize(
+    ("filename", "payload", "message"),
+    [
+        ("agents.yml", {}, "agents.yml must contain an agents mapping"),
+        ("agents.yml", {"agents": []}, "agents.yml must contain an agents mapping"),
+        ("gates.yml", {}, "gates.yml must contain a gates mapping"),
+        ("gates.yml", {"gates": []}, "gates.yml must contain a gates mapping"),
+    ],
+)
+def test_contract_wrapper_errors_are_normalized(
+    tmp_path: Path,
+    filename: str,
+    payload: object,
+    message: str,
+) -> None:
+    source = Path(__file__).resolve().parents[3] / "config" / "manuscript"
+    destination = tmp_path / "config" / "manuscript"
+    shutil.copytree(source, destination)
+    (destination / filename).write_text(yaml.safe_dump(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        load_manuscript_contracts(tmp_path)

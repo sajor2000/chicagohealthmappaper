@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -13,13 +14,22 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     return loaded
 
 
+def _read_wrapped_mapping(path: Path, key: str) -> Mapping[str, Any]:
+    loaded = _read_yaml(path)
+    value = loaded.get(key)
+    if not isinstance(value, dict):
+        article = "an" if key == "agents" else "a"
+        raise ValueError(f"{path.name} must contain {article} {key} mapping")
+    return value
+
+
 def load_manuscript_contracts(root: Path) -> ManuscriptContracts:
     directory = root / "config" / "manuscript"
     return ManuscriptContracts.model_validate(
         {
             "journal": _read_yaml(directory / "jama_health_forum.yml"),
             "style": _read_yaml(directory / "style_contract.yml"),
-            "agents": _read_yaml(directory / "agents.yml")["agents"],
-            "gates": _read_yaml(directory / "gates.yml")["gates"],
+            "agents": _read_wrapped_mapping(directory / "agents.yml", "agents"),
+            "gates": _read_wrapped_mapping(directory / "gates.yml", "gates"),
         }
     )

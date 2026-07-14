@@ -116,8 +116,9 @@ submission authority documents and approves resolution.
 | `status` | Current disposition. | `open`, `resolved`, `accepted_by_human` | Named owner and gate approver |
 | `resolution` | Evidence-backed correction or explicit rationale and authority for acceptance. Mandatory and nonblank for `resolved` or `accepted_by_human`. | Free text; may be blank only while open. | Named owner and gate approver |
 
-Evidence rule: open critical issues are counted in `LedgerReport` and block the
-relevant manuscript gate. A resolved or human-accepted issue requires nonblank
+Evidence rule: open critical and important issues are counted separately in
+`LedgerReport` and block M5-relevant independent QA. A resolved or
+human-accepted issue requires nonblank
 evidence, owner, and resolution before it leaves that count. Conflicts are
 preserved; `accepted_by_human` records an explicit accountable decision and is
 not equivalent to silent resolution.

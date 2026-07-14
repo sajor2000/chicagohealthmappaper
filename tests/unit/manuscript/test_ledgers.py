@@ -504,4 +504,7 @@ def test_only_open_critical_issues_are_counted(control_dir: Path, contracts) -> 
     ]
     pd.DataFrame(records).to_csv(control_dir / "issue_ledger.csv", index=False)
 
-    assert verify_ledgers(control_dir, contracts).open_critical_issues == 1
+    report = verify_ledgers(control_dir, contracts)
+
+    assert report.open_critical_issues == 1
+    assert report.open_important_issues == 1

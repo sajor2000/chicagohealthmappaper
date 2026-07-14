@@ -139,6 +139,8 @@ class LedgerReport:
     numbers: int
     ai_uses: int
     open_critical_issues: int
+    open_important_issues: int
+    number_artifact_ids: tuple[str, ...]
 
 
 _CLAIM_HEADERS = tuple(ClaimRecord.model_fields)
@@ -299,4 +301,9 @@ def verify_ledgers(
             issue.severity == "critical" and issue.status == "open"
             for issue in issues
         ),
+        open_important_issues=sum(
+            issue.severity == "important" and issue.status == "open"
+            for issue in issues
+        ),
+        number_artifact_ids=tuple(number.artifact_id.strip() for number in numbers),
     )

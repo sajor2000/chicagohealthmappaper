@@ -62,8 +62,8 @@ from chicagohealthmap.manuscript.contracts import load_manuscript_contracts
 from chicagohealthmap.manuscript.gates import (
     ManuscriptGateError,
     evaluate_manuscript_gates,
+    verify_active_manuscript_ledgers,
 )
-from chicagohealthmap.manuscript.ledgers import LedgerError, verify_ledgers
 
 app = typer.Typer(no_args_is_help=True)
 sources_app = typer.Typer(no_args_is_help=True)
@@ -100,14 +100,14 @@ def manuscript_gates_command(
     try:
         paths = ProjectPaths.discover()
         report = evaluate_manuscript_gates(paths)
-        control = paths.root / "outputs" / "manuscript" / "control"
-        if (control / "issue_ledger.csv").is_file():
-            contracts = load_manuscript_contracts(paths.root)
-            ledger_report = verify_ledgers(control, contracts)
+        contracts = load_manuscript_contracts(paths.root)
+        ledger_report = verify_active_manuscript_ledgers(paths, contracts)
+        if ledger_report is not None:
             if ledger_report.open_critical_issues:
                 raise ManuscriptGateError("open critical manuscript issue")
+            if ledger_report.open_important_issues:
+                raise ManuscriptGateError("open important manuscript issue")
     except (
-        LedgerError,
         OSError,
         ValidationError,
         yaml.YAMLError,
@@ -117,7 +117,7 @@ def manuscript_gates_command(
         raise typer.Exit(code=1) from None
 
     typer.echo(json.dumps(asdict(report), indent=2, sort_keys=True))
-    if "M0" in report.blocked or "M1" in report.blocked:
+    if "M0" not in report.passed or "M1" not in report.passed:
         typer.echo(
             "Manuscript gates failed: required authority remains blocked", err=True
         )
