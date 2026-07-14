@@ -54,11 +54,11 @@ _FAMILY_CONTRACT = {
     "cdc_atsdr_svi": (5, "c27f50dba19aad21224763da3aeb7289c3b15ea13db8f235032b8be57fd98884"),
     "hrsa_health_centers": (3, "2477cd2836d4a32e25700ffe160235ea02960e625a0cd14e5f5f6d5972b8dce3"),
 }
-_SVI_SCHEMA_HASH = "f88aefca807afcea3ad0a7447eb7a6696fb2c5167d74c399131d60e9ac9d4805"
+_SVI_SCHEMA_HASH = "95f3e80e5a3cea7d96eade11624ebc8f4c409a528878c47ebaa95c88aaa36d9b"
 _SVI_ID_HASH = "9ee993243efebae9f0fa92ddbbdfa2d1e245fbfc46d9914d90114c3b5bff4b4b"
-_HRSA_SCHEMA_HASH = "9d2d28457a4a5768d68a83f32b83e3190f8bbcf4edaf55cfacd523f395a8a958"
+_HRSA_SCHEMA_HASH = "8d239c28e4b5838a49a9b3bbf19db8f4c6a8e5717d11ad584a59cabf6aff76fe"
 _HRSA_ID_HASH = "c00be37b849d686baec1a4f464125d7c9aebdb34b7040f69098bb85083e4e60f"
-_ETAG = re.compile(r'^(?:W/)?"[\x21\x23-\x7e\x80-\xff]*"$')
+_ETAG = re.compile(r'^"[\x21\x23-\x7e\x80-\xff]*"$')
 _SVI_REQUIRED = frozenset(
     {
         "ST",
@@ -125,6 +125,10 @@ def _finite_number(value: object) -> bool:
 
 def _hash_lines(values: list[str] | tuple[str, ...] | set[str]) -> str:
     return hashlib.sha256("".join(f"{value}\n" for value in sorted(values)).encode()).hexdigest()
+
+
+def _hash_ordered(values: list[str]) -> str:
+    return hashlib.sha256("".join(f"{value}\n" for value in values).encode()).hexdigest()
 
 
 class ArcGisAdapter:
@@ -440,8 +444,8 @@ def _csv_rows(content: bytes, label: str) -> tuple[list[str], list[dict[str, str
 
 def validate_svi_csv(content: bytes) -> int:
     fields, rows = _csv_rows(content, "SVI")
-    if not _SVI_REQUIRED.issubset(fields):
-        raise CatalogResponseError("SVI schema lacks registered index, theme, or flag fields")
+    if _hash_ordered(fields) != _SVI_SCHEMA_HASH or not _SVI_REQUIRED.issubset(fields):
+        raise CatalogResponseError("SVI schema differs from the exact registered schema")
     seen: set[str] = set()
     for row in rows:
         fips = row["FIPS"]
@@ -479,7 +483,7 @@ def validate_svi_csv(content: bytes) -> int:
 
 def validate_hrsa_csv(content: bytes) -> int:
     fields, rows = _csv_rows(content, "HRSA")
-    if not _HRSA_REQUIRED.issubset(fields):
+    if _hash_ordered(fields) != _HRSA_SCHEMA_HASH or not _HRSA_REQUIRED.issubset(fields):
         raise CatalogResponseError(
             "HRSA schema lacks registered site, status, geography, or program fields"
         )
@@ -667,7 +671,7 @@ def verify_frozen_catalog_snapshot(
         content = (snapshot / "original/2022/data/Illinois.csv").read_bytes()
         fields, rows = _csv_rows(content, "SVI")
         if (
-            _hash_lines(tuple(fields)) != _SVI_SCHEMA_HASH
+            _hash_ordered(fields) != _SVI_SCHEMA_HASH
             or len(rows) != 3263
             or _hash_lines({row["FIPS"] for row in rows}) != _SVI_ID_HASH
         ):
@@ -682,7 +686,7 @@ def verify_frozen_catalog_snapshot(
             f"{row['Health Center Number']}\x1f{row['BPHC Assigned Number']}" for row in rows
         }
         if (
-            _hash_lines(tuple(fields)) != _HRSA_SCHEMA_HASH
+            _hash_ordered(fields) != _HRSA_SCHEMA_HASH
             or len(rows) != 18940
             or len(identifiers) != 18940
             or _hash_lines(identifiers) != _HRSA_ID_HASH

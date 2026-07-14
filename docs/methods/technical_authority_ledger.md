@@ -24,7 +24,8 @@
 - **Official bulk rule:** only the registry's exact HTTPS endpoint and authoritative hostname are
   accepted. Redirects and resolved-URL drift are fatal. The registry declares exact media types
   and required response headers; generic octet-stream is not accepted. A syntactically valid
-  quoted strong or `W/` weak `ETag`, parseable timezone-aware HTTP-date `Last-Modified`, positive bounded `Content-Length`, observed byte length, and
+  strong quoted `ETag` is mandatory and weak `W/` validators are rejected. Parseable
+  timezone-aware HTTP-date `Last-Modified`, positive bounded `Content-Length`, observed byte length, and
   SHA-256 are written to `requests/acquisition.json`, which is itself included in the immutable
   snapshot manifest. `SnapshotWriter` publishes by atomic no-replace; changed bytes at the same
   URL therefore require a new snapshot date and cannot overwrite a finalized date.

@@ -28,6 +28,12 @@ def source(source_id: str):
     return load_registry(ROOT / "config/source_registry.yml").by_id[source_id]
 
 
+def authentic_svi() -> bytes:
+    return (
+        ROOT / "sources/public/cdc_atsdr_svi/snapshots/2026-07-13/original/2022/data/Illinois.csv"
+    ).read_bytes()
+
+
 def arcgis_metadata(*, name: str = "Health Care Service Delivery Sites") -> dict[str, object]:
     return {
         "name": name,
@@ -164,7 +170,7 @@ def test_arcgis_rejects_arbitrary_same_shaped_registry_source() -> None:
 
 
 def test_official_bulk_requires_headers_and_records_provenance(tmp_path: Path) -> None:
-    content = (ROOT / "tests/fixtures/catalog/official_bulk.csv").read_bytes()
+    content = authentic_svi()
 
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(
@@ -192,7 +198,7 @@ def test_official_bulk_requires_headers_and_records_provenance(tmp_path: Path) -
 
 
 def test_official_bulk_uses_shared_retry_boundary(tmp_path: Path) -> None:
-    content = (ROOT / "tests/fixtures/catalog/official_bulk.csv").read_bytes()
+    content = authentic_svi()
     calls = 0
 
     def handler(_: httpx.Request) -> httpx.Response:
@@ -255,7 +261,11 @@ def test_official_bulk_rejects_redirect() -> None:
 
 @pytest.mark.parametrize(
     "header,value,message",
-    [("ETag", "unquoted", "ETag"), ("Last-Modified", "yesterday", "Last-Modified")],
+    [
+        ("ETag", "unquoted", "ETag"),
+        ("ETag", 'W/"weak"', "ETag"),
+        ("Last-Modified", "yesterday", "Last-Modified"),
+    ],
 )
 def test_official_bulk_rejects_malformed_integrity_headers(
     header: str, value: str, message: str
@@ -332,3 +342,32 @@ def test_hrsa_rejects_spreadsheet_formula_and_bad_update_date() -> None:
     writer.writerow(row)
     with pytest.raises(CatalogResponseError):
         validate_hrsa_csv(body.getvalue().encode())
+
+
+@pytest.mark.parametrize(
+    "validator,path",
+    [
+        (
+            validate_svi_csv,
+            ROOT
+            / "sources/public/cdc_atsdr_svi/snapshots/2026-07-13/original/2022/data/Illinois.csv",
+        ),
+        (
+            validate_hrsa_csv,
+            ROOT
+            / "sources/public/hrsa_health_centers/snapshots/2026-07-13/original/data/Health_Center_Service_Delivery_and_LookAlike_Sites.csv",
+        ),
+    ],
+)
+@pytest.mark.parametrize("mutation", ["extra", "missing"])
+def test_live_catalog_csv_rejects_any_schema_drift(validator, path: Path, mutation: str) -> None:
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    header = next(csv.reader([lines[0]]))
+    if mutation == "extra":
+        header.append("UNREGISTERED_COLUMN")
+    else:
+        header.pop()
+    output = io.StringIO()
+    csv.writer(output).writerow(header)
+    with pytest.raises(CatalogResponseError, match="schema"):
+        validator((output.getvalue() + "\n".join(lines[1:]) + "\n").encode())
