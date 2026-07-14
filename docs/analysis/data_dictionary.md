@@ -1,0 +1,675 @@
+# First-party export data dictionary
+
+Snapshot: `capricorn_chicagohealthmap_export_2026_05_27` (2026-05-27).
+
+## Scientific status
+
+**Gate 3: CLOSED.** The archived website glossary describes measures but does not
+provide export column names or their order. No CAPriCORN export specification or
+source-owner correspondence is present in the evidence snapshot. Observed values can
+establish file shape, but they cannot establish semantic identity. Therefore all
+nonempty positions use lossless string contracts with generic names; dependent analyses are blocked
+until the owner supplies a versioned positional specification.
+
+No primary key or foreign key is verified. Nullability is conservatively true; unit is
+`source_text`; suppression semantics are unverified. These declarations prevent a
+plausible interpretation from becoming an analysis contract.
+
+## Table inventory
+
+| File | Rows | Observed field counts | Primary key | Foreign keys | Suppression | Status |
+| --- | ---: | --- | --- | --- | --- | --- |
+| `community_area_description_facts.text` | 77 | 20 | none verified | none verified | unverified | 20 unverified positions; analysis blocked |
+| `dim_aldermanic.text` | 50 | 18 | none verified | none verified | unverified | 18 unverified positions; analysis blocked |
+| `dim_census_tracts.text` | 3265 | 20 | none verified | none verified | unverified | 20 unverified positions; analysis blocked |
+| `dim_community_area_reliability_crosswalk.text` | 77 | 7 | none verified | none verified | unverified | 7 unverified positions; analysis blocked |
+| `dim_community_areas.text` | 77 | 17 | none verified | none verified | unverified | 17 unverified positions; analysis blocked |
+| `dim_conditions.text` | 39 | 11 | none verified | none verified | unverified | 11 unverified positions; analysis blocked |
+| `dim_congressional_districts.text` | 17 | 17 | none verified | none verified | unverified | 17 unverified positions; analysis blocked |
+| `dim_tract_reliability_crosswalk.text` | 3265 | 7 | none verified | none verified | unverified | 7 unverified positions; analysis blocked |
+| `dim_ward_reliability_crosswalk.text` | 50 | 7 | none verified | none verified | unverified | 7 unverified positions; analysis blocked |
+| `dim_zcta.text` | 400 | 16 | none verified | none verified | unverified | 16 unverified positions; analysis blocked |
+| `dim_zcta_reliability_crosswalk.text` | 400 | 7 | none verified | none verified | unverified | 7 unverified positions; analysis blocked |
+| `drug_providers.text` | 0 | none | none verified | none verified | unverified | expected empty; semantics unresolved |
+| `fact_chicago_condition_prevalence.text` | 234 | 7 | none verified | none verified | unverified | 7 unverified positions; analysis blocked |
+| `fact_community_area_condition_stats.text` | 17836 | 67 | none verified | none verified | unverified | 67 unverified positions; analysis blocked |
+| `fact_community_area_vulnerability.text` | 77 | 40 | none verified | none verified | unverified | 40 unverified positions; analysis blocked |
+| `fact_congress_condition_stats.text` | 3096 | 67 | none verified | none verified | unverified | 67 unverified positions; analysis blocked |
+| `fact_tract_condition_stats.text` | 342273 | 67 | none verified | none verified | unverified | 67 unverified positions; analysis blocked |
+| `fact_ward_condition_stats.text` | 11698 | 67 | none verified | none verified | unverified | 67 unverified positions; analysis blocked |
+| `fact_zcta_condition_stats.text` | 66903 | 67 | none verified | none verified | unverified | 67 unverified positions; analysis blocked |
+| `svi_2020.text` | 3263 | 20 | none verified | none verified | unverified | 20 unverified positions; analysis blocked |
+| `wic_locations.text` | 0 | none | none verified | none verified | unverified | expected empty; semantics unresolved |
+
+## Ordered field contracts
+
+Every entry below is one-based and exact. Each has type `string`, nullable `true`,
+key role `none`, unit `source_text`, evidence status `unverified`, and evidence
+source “2026-05-27 export: observed position and field count only; semantic owner
+evidence absent.” The five 67-field condition-stat tables additionally lack positional
+owner evidence for subgroup and measure semantics.
+
+### `community_area_description_facts.text`
+
+- `community_area_description_facts.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_17` — position 17; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_18` — position 18; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_19` — position 19; string; nullable; no key role; source_text; unverified.
+- `community_area_description_facts.text:unverified_position_20` — position 20; string; nullable; no key role; source_text; unverified.
+
+### `dim_aldermanic.text`
+
+- `dim_aldermanic.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_17` — position 17; string; nullable; no key role; source_text; unverified.
+- `dim_aldermanic.text:unverified_position_18` — position 18; string; nullable; no key role; source_text; unverified.
+
+### `dim_census_tracts.text`
+
+- `dim_census_tracts.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_17` — position 17; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_18` — position 18; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_19` — position 19; string; nullable; no key role; source_text; unverified.
+- `dim_census_tracts.text:unverified_position_20` — position 20; string; nullable; no key role; source_text; unverified.
+
+### `dim_community_area_reliability_crosswalk.text`
+
+- `dim_community_area_reliability_crosswalk.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `dim_community_area_reliability_crosswalk.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `dim_community_area_reliability_crosswalk.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `dim_community_area_reliability_crosswalk.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `dim_community_area_reliability_crosswalk.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `dim_community_area_reliability_crosswalk.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `dim_community_area_reliability_crosswalk.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+
+### `dim_community_areas.text`
+
+- `dim_community_areas.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+- `dim_community_areas.text:unverified_position_17` — position 17; string; nullable; no key role; source_text; unverified.
+
+### `dim_conditions.text`
+
+- `dim_conditions.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `dim_conditions.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `dim_conditions.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `dim_conditions.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `dim_conditions.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `dim_conditions.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `dim_conditions.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `dim_conditions.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `dim_conditions.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `dim_conditions.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `dim_conditions.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+
+### `dim_congressional_districts.text`
+
+- `dim_congressional_districts.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+- `dim_congressional_districts.text:unverified_position_17` — position 17; string; nullable; no key role; source_text; unverified.
+
+### `dim_tract_reliability_crosswalk.text`
+
+- `dim_tract_reliability_crosswalk.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `dim_tract_reliability_crosswalk.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `dim_tract_reliability_crosswalk.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `dim_tract_reliability_crosswalk.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `dim_tract_reliability_crosswalk.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `dim_tract_reliability_crosswalk.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `dim_tract_reliability_crosswalk.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+
+### `dim_ward_reliability_crosswalk.text`
+
+- `dim_ward_reliability_crosswalk.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `dim_ward_reliability_crosswalk.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `dim_ward_reliability_crosswalk.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `dim_ward_reliability_crosswalk.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `dim_ward_reliability_crosswalk.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `dim_ward_reliability_crosswalk.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `dim_ward_reliability_crosswalk.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+
+### `dim_zcta.text`
+
+- `dim_zcta.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `dim_zcta.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+
+### `dim_zcta_reliability_crosswalk.text`
+
+- `dim_zcta_reliability_crosswalk.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `dim_zcta_reliability_crosswalk.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `dim_zcta_reliability_crosswalk.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `dim_zcta_reliability_crosswalk.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `dim_zcta_reliability_crosswalk.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `dim_zcta_reliability_crosswalk.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `dim_zcta_reliability_crosswalk.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+
+### `drug_providers.text`
+
+No fields observed. `empty_expected: true`; the absence of rows does not establish an intended production schema.
+
+### `fact_chicago_condition_prevalence.text`
+
+- `fact_chicago_condition_prevalence.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `fact_chicago_condition_prevalence.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `fact_chicago_condition_prevalence.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `fact_chicago_condition_prevalence.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `fact_chicago_condition_prevalence.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `fact_chicago_condition_prevalence.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `fact_chicago_condition_prevalence.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+
+### `fact_community_area_condition_stats.text`
+
+- `fact_community_area_condition_stats.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_17` — position 17; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_18` — position 18; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_19` — position 19; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_20` — position 20; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_21` — position 21; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_22` — position 22; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_23` — position 23; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_24` — position 24; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_25` — position 25; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_26` — position 26; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_27` — position 27; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_28` — position 28; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_29` — position 29; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_30` — position 30; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_31` — position 31; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_32` — position 32; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_33` — position 33; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_34` — position 34; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_35` — position 35; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_36` — position 36; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_37` — position 37; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_38` — position 38; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_39` — position 39; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_40` — position 40; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_41` — position 41; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_42` — position 42; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_43` — position 43; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_44` — position 44; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_45` — position 45; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_46` — position 46; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_47` — position 47; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_48` — position 48; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_49` — position 49; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_50` — position 50; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_51` — position 51; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_52` — position 52; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_53` — position 53; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_54` — position 54; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_55` — position 55; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_56` — position 56; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_57` — position 57; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_58` — position 58; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_59` — position 59; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_60` — position 60; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_61` — position 61; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_62` — position 62; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_63` — position 63; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_64` — position 64; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_65` — position 65; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_66` — position 66; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_condition_stats.text:unverified_position_67` — position 67; string; nullable; no key role; source_text; unverified.
+
+### `fact_community_area_vulnerability.text`
+
+- `fact_community_area_vulnerability.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_17` — position 17; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_18` — position 18; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_19` — position 19; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_20` — position 20; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_21` — position 21; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_22` — position 22; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_23` — position 23; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_24` — position 24; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_25` — position 25; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_26` — position 26; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_27` — position 27; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_28` — position 28; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_29` — position 29; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_30` — position 30; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_31` — position 31; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_32` — position 32; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_33` — position 33; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_34` — position 34; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_35` — position 35; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_36` — position 36; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_37` — position 37; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_38` — position 38; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_39` — position 39; string; nullable; no key role; source_text; unverified.
+- `fact_community_area_vulnerability.text:unverified_position_40` — position 40; string; nullable; no key role; source_text; unverified.
+
+### `fact_congress_condition_stats.text`
+
+- `fact_congress_condition_stats.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_17` — position 17; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_18` — position 18; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_19` — position 19; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_20` — position 20; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_21` — position 21; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_22` — position 22; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_23` — position 23; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_24` — position 24; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_25` — position 25; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_26` — position 26; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_27` — position 27; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_28` — position 28; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_29` — position 29; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_30` — position 30; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_31` — position 31; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_32` — position 32; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_33` — position 33; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_34` — position 34; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_35` — position 35; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_36` — position 36; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_37` — position 37; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_38` — position 38; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_39` — position 39; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_40` — position 40; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_41` — position 41; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_42` — position 42; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_43` — position 43; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_44` — position 44; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_45` — position 45; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_46` — position 46; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_47` — position 47; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_48` — position 48; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_49` — position 49; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_50` — position 50; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_51` — position 51; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_52` — position 52; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_53` — position 53; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_54` — position 54; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_55` — position 55; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_56` — position 56; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_57` — position 57; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_58` — position 58; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_59` — position 59; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_60` — position 60; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_61` — position 61; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_62` — position 62; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_63` — position 63; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_64` — position 64; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_65` — position 65; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_66` — position 66; string; nullable; no key role; source_text; unverified.
+- `fact_congress_condition_stats.text:unverified_position_67` — position 67; string; nullable; no key role; source_text; unverified.
+
+### `fact_tract_condition_stats.text`
+
+- `fact_tract_condition_stats.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_17` — position 17; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_18` — position 18; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_19` — position 19; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_20` — position 20; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_21` — position 21; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_22` — position 22; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_23` — position 23; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_24` — position 24; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_25` — position 25; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_26` — position 26; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_27` — position 27; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_28` — position 28; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_29` — position 29; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_30` — position 30; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_31` — position 31; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_32` — position 32; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_33` — position 33; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_34` — position 34; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_35` — position 35; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_36` — position 36; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_37` — position 37; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_38` — position 38; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_39` — position 39; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_40` — position 40; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_41` — position 41; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_42` — position 42; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_43` — position 43; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_44` — position 44; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_45` — position 45; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_46` — position 46; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_47` — position 47; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_48` — position 48; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_49` — position 49; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_50` — position 50; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_51` — position 51; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_52` — position 52; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_53` — position 53; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_54` — position 54; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_55` — position 55; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_56` — position 56; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_57` — position 57; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_58` — position 58; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_59` — position 59; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_60` — position 60; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_61` — position 61; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_62` — position 62; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_63` — position 63; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_64` — position 64; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_65` — position 65; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_66` — position 66; string; nullable; no key role; source_text; unverified.
+- `fact_tract_condition_stats.text:unverified_position_67` — position 67; string; nullable; no key role; source_text; unverified.
+
+### `fact_ward_condition_stats.text`
+
+- `fact_ward_condition_stats.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_17` — position 17; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_18` — position 18; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_19` — position 19; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_20` — position 20; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_21` — position 21; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_22` — position 22; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_23` — position 23; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_24` — position 24; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_25` — position 25; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_26` — position 26; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_27` — position 27; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_28` — position 28; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_29` — position 29; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_30` — position 30; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_31` — position 31; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_32` — position 32; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_33` — position 33; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_34` — position 34; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_35` — position 35; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_36` — position 36; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_37` — position 37; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_38` — position 38; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_39` — position 39; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_40` — position 40; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_41` — position 41; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_42` — position 42; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_43` — position 43; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_44` — position 44; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_45` — position 45; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_46` — position 46; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_47` — position 47; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_48` — position 48; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_49` — position 49; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_50` — position 50; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_51` — position 51; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_52` — position 52; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_53` — position 53; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_54` — position 54; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_55` — position 55; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_56` — position 56; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_57` — position 57; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_58` — position 58; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_59` — position 59; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_60` — position 60; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_61` — position 61; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_62` — position 62; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_63` — position 63; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_64` — position 64; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_65` — position 65; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_66` — position 66; string; nullable; no key role; source_text; unverified.
+- `fact_ward_condition_stats.text:unverified_position_67` — position 67; string; nullable; no key role; source_text; unverified.
+
+### `fact_zcta_condition_stats.text`
+
+- `fact_zcta_condition_stats.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_17` — position 17; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_18` — position 18; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_19` — position 19; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_20` — position 20; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_21` — position 21; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_22` — position 22; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_23` — position 23; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_24` — position 24; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_25` — position 25; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_26` — position 26; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_27` — position 27; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_28` — position 28; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_29` — position 29; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_30` — position 30; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_31` — position 31; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_32` — position 32; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_33` — position 33; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_34` — position 34; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_35` — position 35; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_36` — position 36; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_37` — position 37; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_38` — position 38; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_39` — position 39; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_40` — position 40; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_41` — position 41; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_42` — position 42; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_43` — position 43; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_44` — position 44; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_45` — position 45; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_46` — position 46; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_47` — position 47; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_48` — position 48; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_49` — position 49; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_50` — position 50; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_51` — position 51; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_52` — position 52; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_53` — position 53; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_54` — position 54; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_55` — position 55; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_56` — position 56; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_57` — position 57; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_58` — position 58; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_59` — position 59; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_60` — position 60; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_61` — position 61; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_62` — position 62; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_63` — position 63; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_64` — position 64; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_65` — position 65; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_66` — position 66; string; nullable; no key role; source_text; unverified.
+- `fact_zcta_condition_stats.text:unverified_position_67` — position 67; string; nullable; no key role; source_text; unverified.
+
+### `svi_2020.text`
+
+- `svi_2020.text:unverified_position_01` — position 1; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_02` — position 2; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_03` — position 3; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_04` — position 4; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_05` — position 5; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_06` — position 6; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_07` — position 7; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_08` — position 8; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_09` — position 9; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_10` — position 10; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_11` — position 11; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_12` — position 12; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_13` — position 13; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_14` — position 14; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_15` — position 15; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_16` — position 16; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_17` — position 17; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_18` — position 18; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_19` — position 19; string; nullable; no key role; source_text; unverified.
+- `svi_2020.text:unverified_position_20` — position 20; string; nullable; no key role; source_text; unverified.
+
+### `wic_locations.text`
+
+No fields observed. `empty_expected: true`; the absence of rows does not establish an intended production schema.
+
+## Evidence required to unblock Gate 3
+
+A data owner must provide a versioned, export-specific ordered column definition for
+all 19 nonempty files, including names, types, null rules, keys, units, and suppression
+encoding. For each 67-field condition-stat table, evidence must identify the geography,
+year, condition, overall numerator, adult denominator, overall diagnosed proportion,
+source, load timestamp, active flag, and every subgroup numerator/denominator/proportion
+triplet. The two empty exports require an owner statement of intended schema and whether
+empty delivery was expected. Until then Task 9 ingestion must not treat these positions
+as semantic fields.
