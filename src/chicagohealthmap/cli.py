@@ -1,3 +1,4 @@
+from dataclasses import asdict
 import json
 from datetime import date
 from json import JSONDecodeError
@@ -57,16 +58,24 @@ from chicagohealthmap.provenance.lineage import (
     build_project_provenance,
     verify_project_provenance,
 )
+from chicagohealthmap.manuscript.contracts import load_manuscript_contracts
+from chicagohealthmap.manuscript.gates import (
+    ManuscriptGateError,
+    evaluate_manuscript_gates,
+)
+from chicagohealthmap.manuscript.ledgers import LedgerError, verify_ledgers
 
 app = typer.Typer(no_args_is_help=True)
 sources_app = typer.Typer(no_args_is_help=True)
 ehr_app = typer.Typer(no_args_is_help=True)
 external_app = typer.Typer(no_args_is_help=True)
 provenance_app = typer.Typer(no_args_is_help=True)
+manuscript_app = typer.Typer(no_args_is_help=True)
 app.add_typer(sources_app, name="sources")
 app.add_typer(ehr_app, name="ehr")
 app.add_typer(external_app, name="external")
 app.add_typer(provenance_app, name="provenance")
+app.add_typer(manuscript_app, name="manuscript")
 
 
 @app.callback()
@@ -77,6 +86,42 @@ def main() -> None:
 @app.command()
 def version() -> None:
     typer.echo(f"chicagohealthmap {__version__}")
+
+
+@manuscript_app.command("gates")
+def manuscript_gates_command(
+    check: bool = typer.Option(False, "--check"),
+) -> None:
+    """Report manuscript/scientific gate state and fail on blocked authority."""
+    if not check:
+        raise typer.BadParameter(
+            "gate validation requires --check", param_hint="--check"
+        )
+    try:
+        paths = ProjectPaths.discover()
+        report = evaluate_manuscript_gates(paths)
+        control = paths.root / "outputs" / "manuscript" / "control"
+        if (control / "issue_ledger.csv").is_file():
+            contracts = load_manuscript_contracts(paths.root)
+            ledger_report = verify_ledgers(control, contracts)
+            if ledger_report.open_critical_issues:
+                raise ManuscriptGateError("open critical manuscript issue")
+    except (
+        LedgerError,
+        OSError,
+        ValidationError,
+        yaml.YAMLError,
+        ValueError,
+    ) as error:
+        typer.echo(f"Manuscript gates failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+
+    typer.echo(json.dumps(asdict(report), indent=2, sort_keys=True))
+    if "M0" in report.blocked or "M1" in report.blocked:
+        typer.echo(
+            "Manuscript gates failed: required authority remains blocked", err=True
+        )
+        raise typer.Exit(code=1)
 
 
 def _require_all(value: bool) -> None:
