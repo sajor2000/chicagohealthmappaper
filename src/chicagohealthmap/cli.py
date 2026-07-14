@@ -13,10 +13,13 @@ from chicagohealthmap.config import ProjectPaths
 from chicagohealthmap.sources.first_party import (
     SOURCE_ID,
     SNAPSHOT_SUBDIR,
+    WEBSITE_SOURCE_SPEC,
+    ArchiveSafetyError,
     FirstPartyInventory,
     FirstPartyValidationError,
     inventory_first_party,
     preserve_first_party,
+    preserve_website_archives,
 )
 from chicagohealthmap.sources.models import SnapshotManifest
 from chicagohealthmap.sources.snapshot import (
@@ -143,6 +146,47 @@ def preserve_first_party_command(
     typer.echo(
         "Snapshot: "
         + str(paths.sources / SNAPSHOT_SUBDIR / "snapshots" / parsed_snapshot_date.isoformat())
+    )
+
+
+@sources_app.command("preserve-website-archives")
+def preserve_website_archives_command(
+    archives: list[Path] = typer.Option(
+        ..., "--archive", exists=True, dir_okay=False, readable=True
+    ),
+    snapshot_date: str = typer.Option(...),
+) -> None:
+    """Preserve and safely extract exact Chicago Health Map website captures."""
+    try:
+        parsed_snapshot_date = date.fromisoformat(snapshot_date)
+    except ValueError as error:
+        raise typer.BadParameter(
+            "must use ISO YYYY-MM-DD format", param_hint="--snapshot-date"
+        ) from error
+    if snapshot_date != parsed_snapshot_date.isoformat():
+        raise typer.BadParameter("must use ISO YYYY-MM-DD format", param_hint="--snapshot-date")
+
+    paths = ProjectPaths.discover()
+    try:
+        report = preserve_website_archives(tuple(archives), paths.sources, parsed_snapshot_date)
+    except SnapshotExistsError:
+        typer.echo(f"Snapshot already finalized for {snapshot_date}", err=True)
+        raise typer.Exit(code=1) from None
+    except (ArchiveSafetyError, SnapshotError, OSError, ValidationError) as error:
+        typer.echo(f"Website archive preservation failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Archive records: {len(report.archives)}")
+    typer.echo(f"Website members: {len(report.members)}")
+    typer.echo(f"Duplicate content records: {len(report.duplicate_contents)}")
+    typer.echo("Unsafe members: 0")
+    typer.echo(
+        "Snapshot: "
+        + str(
+            paths.sources
+            / WEBSITE_SOURCE_SPEC.snapshot_subdir
+            / "snapshots"
+            / parsed_snapshot_date.isoformat()
+        )
     )
 
 
