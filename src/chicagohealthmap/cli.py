@@ -1,10 +1,12 @@
 import json
 from datetime import date
+from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
 
 import typer
 import yaml  # type: ignore[import-untyped]
+from pydantic import ValidationError
 
 from chicagohealthmap import __version__
 from chicagohealthmap.config import ProjectPaths
@@ -17,7 +19,11 @@ from chicagohealthmap.sources.first_party import (
     preserve_first_party,
 )
 from chicagohealthmap.sources.models import SnapshotManifest
-from chicagohealthmap.sources.snapshot import sha256_file
+from chicagohealthmap.sources.snapshot import (
+    SnapshotError,
+    SnapshotExistsError,
+    sha256_file,
+)
 
 app = typer.Typer(no_args_is_help=True)
 sources_app = typer.Typer(no_args_is_help=True)
@@ -42,6 +48,40 @@ def _first_party_config(paths: ProjectPaths) -> dict[str, Any]:
     return loaded
 
 
+def _load_first_party_config(paths: ProjectPaths) -> dict[str, Any]:
+    try:
+        return _first_party_config(paths)
+    except (OSError, yaml.YAMLError):
+        typer.echo("First-party source configuration is missing or invalid", err=True)
+        raise typer.Exit(code=1) from None
+
+
+def _first_party_settings(paths: ProjectPaths) -> tuple[str, date, tuple[str, ...]]:
+    config = _load_first_party_config(paths)
+    try:
+        configured_source = config["source_id"]
+        raw_snapshot_date = config["snapshot_date"]
+        raw_files = config["files"]
+        if not isinstance(configured_source, str) or not configured_source:
+            raise ValueError
+        if not isinstance(raw_snapshot_date, str):
+            raise ValueError
+        configured_date = date.fromisoformat(raw_snapshot_date)
+        if raw_snapshot_date != configured_date.isoformat():
+            raise ValueError
+        if (
+            not isinstance(raw_files, list)
+            or not raw_files
+            or any(not isinstance(name, str) or not name for name in raw_files)
+            or len(set(raw_files)) != len(raw_files)
+        ):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        typer.echo("First-party source configuration is missing or invalid", err=True)
+        raise typer.Exit(code=1) from None
+    return configured_source, configured_date, tuple(raw_files)
+
+
 def _print_inventory(inventory: FirstPartyInventory) -> None:
     typer.echo(f"Expected files: {inventory.expected_count}")
     typer.echo(f"Observed files: {inventory.observed_count}")
@@ -60,8 +100,7 @@ def preserve_first_party_command(
 ) -> None:
     """Inventory and immutably preserve the CAPriCORN/ChicagoHealthMap exports."""
     paths = ProjectPaths.discover()
-    config = _first_party_config(paths)
-    expected = tuple(str(name) for name in config["files"])
+    _, configured_snapshot_date, expected = _first_party_settings(paths)
     try:
         parsed_snapshot_date = date.fromisoformat(snapshot_date)
     except ValueError as error:
@@ -70,7 +109,16 @@ def preserve_first_party_command(
         ) from error
     if snapshot_date != parsed_snapshot_date.isoformat():
         raise typer.BadParameter("must use ISO YYYY-MM-DD format", param_hint="--snapshot-date")
-    inventory = inventory_first_party(source_root, expected)
+    if parsed_snapshot_date != configured_snapshot_date:
+        raise typer.BadParameter(
+            f"must match configured snapshot date {configured_snapshot_date.isoformat()}",
+            param_hint="--snapshot-date",
+        )
+    try:
+        inventory = inventory_first_party(source_root, expected)
+    except (OSError, ValidationError):
+        typer.echo("Could not inventory the supplied source exports", err=True)
+        raise typer.Exit(code=1) from None
     _print_inventory(inventory)
 
     if inventory.missing_files:
@@ -82,9 +130,15 @@ def preserve_first_party_command(
 
     try:
         manifest = preserve_first_party(source_root, paths.sources, parsed_snapshot_date, expected)
+    except SnapshotExistsError:
+        typer.echo(f"Snapshot already finalized for {parsed_snapshot_date.isoformat()}", err=True)
+        raise typer.Exit(code=1) from None
     except FirstPartyValidationError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1) from error
+    except (SnapshotError, OSError, ValidationError):
+        typer.echo("Snapshot preservation could not be completed", err=True)
+        raise typer.Exit(code=1) from None
     typer.echo(f"Preserved files: {len(manifest.files)}")
     typer.echo(
         "Snapshot: "
@@ -98,38 +152,79 @@ def verify_source(
 ) -> None:
     """Verify the finalized first-party snapshot against its manifest."""
     paths = ProjectPaths.discover()
-    config = _first_party_config(paths)
-    configured_source = str(config["source_id"])
+    configured_source, snapshot_date, expected_files = _first_party_settings(paths)
     if source != configured_source or source != SOURCE_ID:
         raise typer.BadParameter(f"unknown source: {source}", param_hint="--source")
 
-    snapshot_date = date.fromisoformat(str(config["snapshot_date"]))
     snapshot = paths.sources / SNAPSHOT_SUBDIR / "snapshots" / snapshot_date.isoformat()
-    manifest = SnapshotManifest.model_validate(json.loads((snapshot / "manifest.json").read_text()))
+    try:
+        manifest = SnapshotManifest.model_validate(
+            json.loads((snapshot / "manifest.json").read_text())
+        )
+    except (OSError, JSONDecodeError, ValidationError):
+        typer.echo("Snapshot metadata is missing or invalid", err=True)
+        raise typer.Exit(code=1) from None
+
+    identity_errors: list[str] = []
+    if manifest.source_id != configured_source:
+        identity_errors.append("Manifest source mismatch")
+    if manifest.snapshot_date != snapshot_date:
+        identity_errors.append("Manifest snapshot date mismatch")
+    expected_snapshot_id = f"{configured_source}_{snapshot_date.isoformat()}"
+    if manifest.snapshot_id != expected_snapshot_id:
+        identity_errors.append("Manifest snapshot identity mismatch")
+
+    expected_paths = {f"original/{name}" for name in expected_files}
     records = {record.path: record for record in manifest.files}
-    matching = 0
-    mismatching = 0
-    missing = 0
-    for relative_path, record in records.items():
-        candidate = snapshot / relative_path
-        if not candidate.is_file():
-            missing += 1
-        elif (
-            candidate.stat().st_size == record.byte_count
-            and sha256_file(candidate) == record.sha256
-        ):
-            matching += 1
-        else:
-            mismatching += 1
+    manifest_duplicates = len(manifest.files) - len(records)
+    manifest_paths = set(records)
+    manifest_missing = expected_paths - manifest_paths
+    manifest_unexpected = manifest_paths - expected_paths
 
     original = snapshot / "original"
-    observed = {
-        path.relative_to(snapshot).as_posix() for path in original.rglob("*") if path.is_file()
-    }
-    unexpected = observed - records.keys()
+    try:
+        observed = {
+            path.relative_to(snapshot).as_posix() for path in original.rglob("*") if path.is_file()
+        }
+    except OSError:
+        typer.echo("Snapshot files could not be inventoried", err=True)
+        raise typer.Exit(code=1) from None
+    missing_paths = expected_paths - observed
+    unexpected_paths = observed - expected_paths
+
+    matching = 0
+    mismatching = 0
+    try:
+        for relative_path in sorted(expected_paths & manifest_paths & observed):
+            record = records[relative_path]
+            candidate = snapshot / relative_path
+            if (
+                candidate.stat().st_size == record.byte_count
+                and sha256_file(candidate) == record.sha256
+            ):
+                matching += 1
+            else:
+                mismatching += 1
+    except OSError:
+        typer.echo("Snapshot files could not be read", err=True)
+        raise typer.Exit(code=1) from None
+
+    for message in identity_errors:
+        typer.echo(message)
+    typer.echo(f"Manifest duplicate entries: {manifest_duplicates}")
+    typer.echo(f"Manifest missing entries: {len(manifest_missing)}")
+    typer.echo(f"Manifest unexpected entries: {len(manifest_unexpected)}")
     typer.echo(f"Matching checksums: {matching}")
     typer.echo(f"Mismatching checksums: {mismatching}")
-    typer.echo(f"Missing files: {missing}")
-    typer.echo(f"Unexpected files: {len(unexpected)}")
-    if mismatching or missing or unexpected:
+    typer.echo(f"Missing files: {len(missing_paths)}")
+    typer.echo(f"Unexpected files: {len(unexpected_paths)}")
+    if (
+        identity_errors
+        or manifest_duplicates
+        or manifest_missing
+        or manifest_unexpected
+        or mismatching
+        or missing_paths
+        or unexpected_paths
+    ):
         raise typer.Exit(code=1)

@@ -1,4 +1,5 @@
 import hashlib
+import json
 from datetime import date
 from pathlib import Path
 
@@ -191,3 +192,203 @@ def test_preserve_and_verify_first_party_snapshot(tmp_path: Path) -> None:
     assert verify.exit_code == 0
     assert "Matching checksums: 3" in verify.stdout
     assert "Unexpected files: 0" in verify.stdout
+
+
+def _preserve_cli_snapshot(tmp_path: Path) -> tuple[CliRunner, Path, Path]:
+    expected = _write_first_party_config(tmp_path)
+    exports = _write_exports(tmp_path, expected)
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "sources",
+            "preserve-first-party",
+            "--source-root",
+            str(exports),
+            "--snapshot-date",
+            "2026-05-27",
+        ],
+        env={"CHICAGOHEALTHMAP_ROOT": str(tmp_path)},
+    )
+    assert result.exit_code == 0
+    snapshot = tmp_path / "sources/first_party/capricorn/snapshots/2026-05-27"
+    return runner, exports, snapshot
+
+
+def _verify_cli_snapshot(runner: CliRunner, root: Path):
+    return runner.invoke(
+        app,
+        [
+            "sources",
+            "verify",
+            "--source",
+            "capricorn_chicagohealthmap_export_2026_05_27",
+        ],
+        env={"CHICAGOHEALTHMAP_ROOT": str(root)},
+    )
+
+
+def test_verify_rejects_manifest_and_snapshot_truncated_together(tmp_path: Path) -> None:
+    runner, _, snapshot = _preserve_cli_snapshot(tmp_path)
+    manifest_path = snapshot / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"] = [
+        record for record in manifest["files"] if record["path"] != "original/data.text"
+    ]
+    manifest_path.write_text(json.dumps(manifest))
+    (snapshot / "original/data.text").unlink()
+
+    result = _verify_cli_snapshot(runner, tmp_path)
+
+    assert result.exit_code == 1
+    assert "Manifest missing entries: 1" in result.output
+    assert "Missing files: 1" in result.output
+    assert "Matching checksums: 2" in result.output
+
+
+def test_verify_rejects_duplicate_manifest_entries(tmp_path: Path) -> None:
+    runner, _, snapshot = _preserve_cli_snapshot(tmp_path)
+    manifest_path = snapshot / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"].append(manifest["files"][0])
+    manifest_path.write_text(json.dumps(manifest))
+
+    result = _verify_cli_snapshot(runner, tmp_path)
+
+    assert result.exit_code == 1
+    assert "Manifest duplicate entries: 1" in result.output
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("source_id", "wrong_source", "Manifest source mismatch"),
+        ("snapshot_date", "2026-05-26", "Manifest snapshot date mismatch"),
+        (
+            "snapshot_id",
+            "capricorn_chicagohealthmap_export_2026_05_27_2026-05-26",
+            "Manifest snapshot identity mismatch",
+        ),
+    ],
+)
+def test_verify_rejects_wrong_manifest_identity(
+    tmp_path: Path, field: str, value: str, message: str
+) -> None:
+    runner, _, snapshot = _preserve_cli_snapshot(tmp_path)
+    manifest_path = snapshot / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest[field] = value
+    manifest_path.write_text(json.dumps(manifest))
+
+    result = _verify_cli_snapshot(runner, tmp_path)
+
+    assert result.exit_code == 1
+    assert message in result.output
+
+
+@pytest.mark.parametrize(
+    ("mutation", "expected_message"),
+    [
+        ("missing", "Missing files: 1"),
+        ("altered", "Mismatching checksums: 1"),
+        ("unexpected", "Unexpected files: 1"),
+    ],
+)
+def test_verify_rejects_missing_altered_and_unexpected_original_files(
+    tmp_path: Path, mutation: str, expected_message: str
+) -> None:
+    runner, _, snapshot = _preserve_cli_snapshot(tmp_path)
+    if mutation == "missing":
+        (snapshot / "original/data.text").unlink()
+    elif mutation == "altered":
+        (snapshot / "original/data.text").write_bytes(b"altered")
+    else:
+        (snapshot / "original/unexpected.text").write_bytes(b"unexpected")
+
+    result = _verify_cli_snapshot(runner, tmp_path)
+
+    assert result.exit_code == 1
+    assert expected_message in result.output
+
+
+def test_preserve_rejects_snapshot_date_different_from_config(tmp_path: Path) -> None:
+    expected = _write_first_party_config(tmp_path)
+    exports = _write_exports(tmp_path, expected)
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "sources",
+            "preserve-first-party",
+            "--source-root",
+            str(exports),
+            "--snapshot-date",
+            "2026-05-26",
+        ],
+        env={"CHICAGOHEALTHMAP_ROOT": str(tmp_path)},
+    )
+
+    assert result.exit_code == 2
+    assert "must match configured snapshot date" in result.output
+    assert "2026-05-27" in result.output
+    assert not (tmp_path / "sources").exists()
+
+
+def test_preserve_existing_snapshot_returns_concise_error(tmp_path: Path) -> None:
+    runner, exports, _ = _preserve_cli_snapshot(tmp_path)
+
+    result = runner.invoke(
+        app,
+        [
+            "sources",
+            "preserve-first-party",
+            "--source-root",
+            str(exports),
+            "--snapshot-date",
+            "2026-05-27",
+        ],
+        env={"CHICAGOHEALTHMAP_ROOT": str(tmp_path)},
+    )
+
+    assert result.exit_code == 1
+    assert "Snapshot already finalized for 2026-05-27" in result.output
+    assert "Traceback" not in result.output
+    assert type(result.exception) is SystemExit
+
+
+def test_verify_missing_manifest_returns_concise_error(tmp_path: Path) -> None:
+    runner, _, snapshot = _preserve_cli_snapshot(tmp_path)
+    (snapshot / "manifest.json").unlink()
+
+    result = _verify_cli_snapshot(runner, tmp_path)
+
+    assert result.exit_code == 1
+    assert "Snapshot metadata is missing or invalid" in result.output
+    assert "Traceback" not in result.output
+    assert type(result.exception) is SystemExit
+
+
+def test_invalid_config_returns_concise_error(tmp_path: Path) -> None:
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "first_party_sources.yml").write_text(
+        "source_id: capricorn_chicagohealthmap_export_2026_05_27\n"
+        "snapshot_date: not-a-date\n"
+        "files: [data.text]\n"
+    )
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "sources",
+            "verify",
+            "--source",
+            "capricorn_chicagohealthmap_export_2026_05_27",
+        ],
+        env={"CHICAGOHEALTHMAP_ROOT": str(tmp_path)},
+    )
+
+    assert result.exit_code == 1
+    assert "First-party source configuration is missing or invalid" in result.output
+    assert "Traceback" not in result.output
+    assert type(result.exception) is SystemExit
