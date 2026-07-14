@@ -166,6 +166,10 @@ def _audit_pubmed(root: Path, snapshot_date: str) -> dict[str, Any]:
 
     record_pmids = {row["pmid"] for row in records}
     screening_pmids = {row["pmid"] for row in screening}
+    if len(record_pmids) != len(records):
+        raise EvidenceAuditError("PubMed records contain duplicate PMIDs")
+    if len(screening_pmids) != len(screening):
+        raise EvidenceAuditError("PubMed screening contains duplicate PMIDs")
     if record_pmids != manifest_pmids:
         raise EvidenceAuditError("PubMed records do not match search-manifest PMIDs")
     if screening_pmids != record_pmids:

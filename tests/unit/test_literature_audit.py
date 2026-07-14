@@ -57,6 +57,7 @@ def test_gate_2_audit_reports_open_frozen_evidence_state() -> None:
     assert report.paperclip["workflow_candidates"] == 45
     assert report.paperclip["successful_maps"] == 41
     assert report.paperclip["timed_out_maps"] == 4
+    assert report.paperclip["full_text_rows"] == 9
     assert report.paperclip["verified_ok_claims"] == 6
     assert report.current_web["source_ids"] == ("chicagohealthmap_data_glossary",)
     assert "small_cell_suppression" in report.current_web["concepts"]
@@ -102,6 +103,30 @@ def test_gate_2_audit_rejects_mismatched_screening_pmids(tmp_path: Path) -> None
     _rewrite_csv(screening, rows)
 
     with pytest.raises(EvidenceAuditError, match="screening rows do not match"):
+        audit_gate_2_evidence(root, SNAPSHOT_DATE)
+
+
+def test_gate_2_audit_rejects_duplicate_record_pmids(tmp_path: Path) -> None:
+    root = _copy_evidence_fixture(tmp_path)
+    records = root / "sources/literature/pubmed/snapshots/2026-07-14/records.csv"
+    with records.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    rows.append(dict(rows[0]))
+    _rewrite_csv(records, rows)
+
+    with pytest.raises(EvidenceAuditError, match="records contain duplicate PMIDs"):
+        audit_gate_2_evidence(root, SNAPSHOT_DATE)
+
+
+def test_gate_2_audit_rejects_duplicate_screening_pmids(tmp_path: Path) -> None:
+    root = _copy_evidence_fixture(tmp_path)
+    screening = root / "sources/literature/pubmed/snapshots/2026-07-14/screening.csv"
+    with screening.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    rows.append(dict(rows[0]))
+    _rewrite_csv(screening, rows)
+
+    with pytest.raises(EvidenceAuditError, match="screening contains duplicate PMIDs"):
         audit_gate_2_evidence(root, SNAPSHOT_DATE)
 
 
