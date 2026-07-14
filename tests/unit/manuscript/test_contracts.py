@@ -1,10 +1,54 @@
+from collections.abc import Callable
+from copy import deepcopy
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
+import yaml  # type: ignore[import-untyped]
 
 from chicagohealthmap.manuscript.contracts import load_manuscript_contracts
-from chicagohealthmap.manuscript.models import JournalContract
+from chicagohealthmap.manuscript.models import JournalContract, ManuscriptContracts
+
+
+def _repository_payload() -> dict[str, Any]:
+    root = Path(__file__).resolve().parents[3]
+    directory = root / "config" / "manuscript"
+    return {
+        "journal": yaml.safe_load((directory / "jama_health_forum.yml").read_text()),
+        "style": yaml.safe_load((directory / "style_contract.yml").read_text()),
+        "agents": yaml.safe_load((directory / "agents.yml").read_text())["agents"],
+        "gates": yaml.safe_load((directory / "gates.yml").read_text())["gates"],
+    }
+
+
+def _remove_results_agent(payload: dict[str, Any]) -> None:
+    del payload["agents"]["results_agent"]
+
+
+def _alter_results_agent_actions(payload: dict[str, Any]) -> None:
+    payload["agents"]["results_agent"]["prohibited_actions"] = ["Invent results"]
+
+
+def _alter_required_measure_phrase(payload: dict[str, Any]) -> None:
+    payload["style"]["required_measure_phrase"] = "EHR-diagnosed prevalence"
+
+
+def _alter_prohibited_verbs(payload: dict[str, Any]) -> None:
+    payload["style"]["prohibited_observational_verbs"].remove("cause")
+
+
+def _alter_unsupported_superlatives(payload: dict[str, Any]) -> None:
+    payload["style"]["unsupported_superlatives"].append("groundbreaking")
+
+
+def _alter_m1_prerequisites(payload: dict[str, Any]) -> None:
+    payload["gates"]["M1"]["requires"] = ["S4", "S5", "S7"]
+
+
+def _alter_gate_artifacts_and_acceptance(payload: dict[str, Any]) -> None:
+    payload["gates"]["M6"]["artifacts"] = ["live journal recheck"]
+    payload["gates"]["M6"]["acceptance"] = ["Editor review pending"]
 
 
 def test_repository_contracts_freeze_approved_limits() -> None:
@@ -48,3 +92,52 @@ def test_journal_contract_rejects_unknown_fields() -> None:
                 "unexpected": True,
             }
         )
+
+
+def test_loaded_authority_mappings_reject_mutation() -> None:
+    contracts = load_manuscript_contracts(Path(__file__).resolve().parents[3])
+
+    for mapping, key in (
+        (contracts.agents, "results_agent"),
+        (contracts.gates, "M1"),
+    ):
+        original = mapping[key]
+        with pytest.raises(TypeError):
+            mapping[key] = original
+        with pytest.raises(TypeError):
+            del mapping[key]
+        with pytest.raises(AttributeError):
+            mapping.pop(key)
+        assert mapping[key] == original
+
+    for field in ("agents", "gates"):
+        with pytest.raises(ValidationError):
+            setattr(contracts, field, {})
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(_remove_results_agent, id="missing-results-agent"),
+        pytest.param(_alter_results_agent_actions, id="altered-results-agent-actions"),
+        pytest.param(_alter_required_measure_phrase, id="altered-measure-phrase"),
+        pytest.param(_alter_prohibited_verbs, id="altered-prohibited-verbs"),
+        pytest.param(
+            _alter_unsupported_superlatives,
+            id="altered-unsupported-superlatives",
+        ),
+        pytest.param(_alter_m1_prerequisites, id="altered-m1-prerequisites"),
+        pytest.param(
+            _alter_gate_artifacts_and_acceptance,
+            id="altered-gate-artifacts-and-acceptance",
+        ),
+    ],
+)
+def test_contracts_reject_altered_authority(
+    mutate: Callable[[dict[str, Any]], None],
+) -> None:
+    payload = deepcopy(_repository_payload())
+    mutate(payload)
+
+    with pytest.raises(ValidationError):
+        ManuscriptContracts.model_validate(payload)
