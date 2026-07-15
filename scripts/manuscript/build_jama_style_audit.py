@@ -230,13 +230,15 @@ def extract_sections(text: str) -> dict[str, str]:
         return {}
     sections: dict[str, str] = {}
     for index, (start, name) in enumerate(headings):
-        next_start = headings[index + 1][0] if index + 1 < len(headings) else _end_position(text, start)
+        next_start = (
+            headings[index + 1][0] if index + 1 < len(headings) else _end_position(text, start)
+        )
         block = text[start:next_start].strip()
         sections[name] = block
     if "Conclusions" in sections:
         start = text.find(sections["Conclusions"])
         if start >= 0:
-            sections["Conclusions"] = text[start:_end_position(text, start)].strip()
+            sections["Conclusions"] = text[start : _end_position(text, start)].strip()
     return sections
 
 
@@ -245,12 +247,18 @@ def extract_front_matter(text: str) -> dict[str, Any]:
     front = text[:intro_start] if intro_start >= 0 else text[:3000]
     return {
         "abstract_headings_present": [
-            heading for heading in ABSTRACT_HEADINGS if re.search(rf"\b{re.escape(heading)}\b", front)
+            heading
+            for heading in ABSTRACT_HEADINGS
+            if re.search(rf"\b{re.escape(heading)}\b", front)
         ],
         "key_points_headings_present": [
-            heading for heading in KEY_POINT_HEADINGS if re.search(rf"\b{re.escape(heading)}\b", front)
+            heading
+            for heading in KEY_POINT_HEADINGS
+            if re.search(rf"\b{re.escape(heading)}\b", front)
         ],
-        "abstract_word_count_estimate": len(re.findall(r"[A-Za-z]+(?:[-'][A-Za-z]+)?|\d+(?:\.\d+)?%?", front)),
+        "abstract_word_count_estimate": len(
+            re.findall(r"[A-Za-z]+(?:[-'][A-Za-z]+)?|\d+(?:\.\d+)?%?", front)
+        ),
     }
 
 
@@ -323,13 +331,19 @@ def section_metrics(article_id: str, section: str, text: str) -> dict[str, Any]:
         "section": section,
         "word_count": len(section_words),
         "sentence_count": len(section_sentences),
-        "mean_sentence_words": round(statistics.mean(sentence_lengths), 2) if sentence_lengths else 0,
-        "median_sentence_words": round(statistics.median(sentence_lengths), 2) if sentence_lengths else 0,
+        "mean_sentence_words": round(statistics.mean(sentence_lengths), 2)
+        if sentence_lengths
+        else 0,
+        "median_sentence_words": round(statistics.median(sentence_lengths), 2)
+        if sentence_lengths
+        else 0,
         "p25_sentence_words": round(percentile(sentence_lengths, 0.25), 2),
         "p75_sentence_words": round(percentile(sentence_lengths, 0.75), 2),
         "flesch_kincaid_grade": round(fk_grade, 2),
         "paragraph_count": len(paragraph_lengths),
-        "mean_paragraph_words": round(statistics.mean(paragraph_lengths), 2) if paragraph_lengths else 0,
+        "mean_paragraph_words": round(statistics.mean(paragraph_lengths), 2)
+        if paragraph_lengths
+        else 0,
         "passive_flag_count": len(passive_flags),
         "nominalization_flag_count": len(nominalizations),
         "hedge_term_count": sum(lower.count(term) for term in HEDGE_TERMS),
@@ -415,8 +429,7 @@ def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
 
 def build_audit(root: Path) -> None:
     manifest_path = (
-        root
-        / "sources/literature/jama_health_forum_examples/snapshots/2026-07-14/manifest.yml"
+        root / "sources/literature/jama_health_forum_examples/snapshots/2026-07-14/manifest.yml"
     )
     manifest = read_manifest(manifest_path)
     snapshot_root = manifest_path.parent
@@ -454,7 +467,9 @@ def build_audit(root: Path) -> None:
                 "doi": article["doi"],
                 "front_matter": extract_front_matter(text),
                 "headings": heading_inventory(text),
-                "display_count": len([display for display in displays if display["display_type"] != "supplement"]),
+                "display_count": len(
+                    [display for display in displays if display["display_type"] != "supplement"]
+                ),
                 "supplement_display_count": len(
                     [display for display in displays if display["display_type"] == "supplement"]
                 ),

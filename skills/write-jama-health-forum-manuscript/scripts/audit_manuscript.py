@@ -120,7 +120,9 @@ def audit_manuscript(path: Path) -> dict[str, Any]:
     if "?" in title:
         warnings.append("Title is phrased as a question; research titles should not be questions.")
     if re.search(r"\b(study|analysis|cohort|cross-sectional|case-control)\b", title, re.I):
-        warnings.append("Review study-design wording in the title; observational reports omit design.")
+        warnings.append(
+            "Review study-design wording in the title; observational reports omit design."
+        )
     if re.search(r"\b[A-Z]{2,}\b", title):
         warnings.append("Review abbreviation in title; JAMA titles should not use abbreviations.")
 
@@ -137,9 +139,7 @@ def audit_manuscript(path: Path) -> dict[str, Any]:
         warnings.append(f"Missing or empty main sections: {', '.join(missing_main)}.")
 
     main_blocks = sorted(
-        found[0]
-        for heading in MAIN_SECTIONS
-        if (found := find_block(blocks, heading)) is not None
+        found[0] for heading in MAIN_SECTIONS if (found := find_block(blocks, heading)) is not None
     )
     main_text_parts: list[str] = []
     covered_until = -1
@@ -188,8 +188,7 @@ def audit_manuscript(path: Path) -> dict[str, Any]:
         warnings.append(f"Missing Key Points labels: {', '.join(missing_key)}.")
 
     abstract_acronyms = sorted(
-        set(re.findall(r"\b[A-Z]{2,}\b", section_text["Abstract"]))
-        - ABSTRACT_STATISTICAL_NOTATION
+        set(re.findall(r"\b[A-Z]{2,}\b", section_text["Abstract"])) - ABSTRACT_STATISTICAL_NOTATION
     )
     if abstract_acronyms:
         warnings.append(f"Review abbreviations in abstract: {', '.join(abstract_acronyms)}.")
@@ -204,7 +203,9 @@ def audit_manuscript(path: Path) -> dict[str, Any]:
         )
     )
     if causal_terms:
-        warnings.append(f"Review potentially causal Methods/Results terms: {', '.join(causal_terms)}.")
+        warnings.append(
+            f"Review potentially causal Methods/Results terms: {', '.join(causal_terms)}."
+        )
 
     stock_phrases = [
         phrase
@@ -234,7 +235,9 @@ def audit_manuscript(path: Path) -> dict[str, Any]:
         "sentence_metrics": {
             "count": len(sentence_lengths),
             "mean_words": round(statistics.mean(sentence_lengths), 2) if sentence_lengths else 0,
-            "median_words": round(statistics.median(sentence_lengths), 2) if sentence_lengths else 0,
+            "median_words": round(statistics.median(sentence_lengths), 2)
+            if sentence_lengths
+            else 0,
             "over_40_words": sum(length > 40 for length in sentence_lengths),
         },
         "warnings": warnings,
