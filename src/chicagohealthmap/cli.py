@@ -23,6 +23,7 @@ from chicagohealthmap.literature.screening import (
     build_screening_batches,
     validate_screening_batches,
 )
+from chicagohealthmap.governance.readiness import ReadinessError, assess_readiness
 from chicagohealthmap.sources.first_party import (
     SOURCE_ID,
     SNAPSHOT_SUBDIR,
@@ -87,6 +88,7 @@ provenance_app = typer.Typer(no_args_is_help=True)
 manuscript_app = typer.Typer(no_args_is_help=True)
 evidence_app = typer.Typer(no_args_is_help=True)
 screening_app = typer.Typer(no_args_is_help=True)
+governance_app = typer.Typer(no_args_is_help=True)
 app.add_typer(sources_app, name="sources")
 app.add_typer(ehr_app, name="ehr")
 app.add_typer(external_app, name="external")
@@ -94,6 +96,7 @@ app.add_typer(provenance_app, name="provenance")
 app.add_typer(manuscript_app, name="manuscript")
 app.add_typer(evidence_app, name="evidence")
 evidence_app.add_typer(screening_app, name="screening")
+app.add_typer(governance_app, name="governance")
 
 
 @app.callback()
@@ -169,6 +172,24 @@ def evidence_screening_validate_command(
         typer.echo(f"Evidence screening validation failed: {error}", err=True)
         raise typer.Exit(code=1) from None
     typer.echo(json.dumps(report.to_jsonable(), indent=2, sort_keys=True))
+
+
+@governance_app.command("readiness")
+def governance_readiness_command(
+    through: str = typer.Option(..., "--through"),
+    check: bool = typer.Option(False, "--check"),
+) -> None:
+    """Assess non-authorizing readiness for scientific gate progression."""
+
+    try:
+        report = assess_readiness(ProjectPaths.discover().root, through=through)
+    except (ReadinessError, OSError, ValueError) as error:
+        typer.echo(f"Governance readiness failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(json.dumps(report.to_jsonable(), indent=2, sort_keys=True))
+    if check and not report.results_authorized:
+        typer.echo("Governance readiness check failed: S4-S6 readiness remains blocked", err=True)
+        raise typer.Exit(code=1)
 
 
 @app.command("rebuild")
