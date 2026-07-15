@@ -18,6 +18,11 @@ from chicagohealthmap.external.normalize import (
 from chicagohealthmap.pipeline import RebuildError, rebuild_through_phase_4
 from chicagohealthmap.ingest.schemas import SchemaContractError, load_schema_catalog
 from chicagohealthmap.literature.audit import EvidenceAuditError, audit_gate_2_evidence
+from chicagohealthmap.literature.screening import (
+    ScreeningWorkbenchError,
+    build_screening_batches,
+    validate_screening_batches,
+)
 from chicagohealthmap.sources.first_party import (
     SOURCE_ID,
     SNAPSHOT_SUBDIR,
@@ -81,12 +86,14 @@ external_app = typer.Typer(no_args_is_help=True)
 provenance_app = typer.Typer(no_args_is_help=True)
 manuscript_app = typer.Typer(no_args_is_help=True)
 evidence_app = typer.Typer(no_args_is_help=True)
+screening_app = typer.Typer(no_args_is_help=True)
 app.add_typer(sources_app, name="sources")
 app.add_typer(ehr_app, name="ehr")
 app.add_typer(external_app, name="external")
 app.add_typer(provenance_app, name="provenance")
 app.add_typer(manuscript_app, name="manuscript")
 app.add_typer(evidence_app, name="evidence")
+evidence_app.add_typer(screening_app, name="screening")
 
 
 @app.callback()
@@ -118,6 +125,50 @@ def evidence_audit_command(
     if check and report.status != "passed":
         typer.echo("Evidence audit check failed: Gate 2 remains open", err=True)
         raise typer.Exit(code=1)
+
+
+@screening_app.command("build")
+def evidence_screening_build_command(
+    snapshot_date: str = typer.Option(..., "--snapshot-date"),
+    batch_size: int = typer.Option(..., "--batch-size"),
+    output_dir: Path = typer.Option(..., "--output-dir", file_okay=False),
+    force: bool = typer.Option(False, "--force"),
+) -> None:
+    """Build PubMed title/abstract screening batch CSVs."""
+
+    try:
+        report = build_screening_batches(
+            ProjectPaths.discover().root,
+            snapshot_date,
+            output_dir,
+            batch_size=batch_size,
+            force=force,
+        )
+    except (ScreeningWorkbenchError, OSError, ValueError) as error:
+        typer.echo(f"Evidence screening build failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(json.dumps(report.to_jsonable(), indent=2, sort_keys=True))
+
+
+@screening_app.command("validate")
+def evidence_screening_validate_command(
+    snapshot_date: str = typer.Option(..., "--snapshot-date"),
+    input_dir: Path = typer.Option(..., "--input-dir", file_okay=False),
+    require_complete: bool = typer.Option(False, "--require-complete"),
+) -> None:
+    """Validate returned PubMed screening batch CSVs without closing Gate 2."""
+
+    try:
+        report = validate_screening_batches(
+            ProjectPaths.discover().root,
+            snapshot_date,
+            input_dir,
+            require_complete=require_complete,
+        )
+    except (ScreeningWorkbenchError, OSError, ValueError) as error:
+        typer.echo(f"Evidence screening validation failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(json.dumps(report.to_jsonable(), indent=2, sort_keys=True))
 
 
 @app.command("rebuild")

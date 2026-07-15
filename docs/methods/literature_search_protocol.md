@@ -140,3 +140,31 @@ capture-rate metric. `--check` intentionally exits nonzero while Gate 2 remains
 pending investigator screening, full-text expansion, comparator and novelty
 adjudication, current official/gray-literature update, and evidence-matrix
 acceptance.
+
+## Investigator screening workbench
+
+The frozen PubMed records can be converted into deterministic reviewer batches:
+
+```bash
+uv run chicagohealthmap evidence screening build \
+  --snapshot-date 2026-07-14 \
+  --batch-size 100 \
+  --output-dir outputs/literature/screening/2026-07-14
+```
+
+The generated batch CSVs contain only PubMed bibliographic and abstract
+metadata plus blank reviewer fields. They do not contain protected
+ChicagoHealthMap/CAPriCORN source rows and do not close Gate 2.
+
+Returned batch files can be checked without advancing the gate:
+
+```bash
+uv run chicagohealthmap evidence screening validate \
+  --snapshot-date 2026-07-14 \
+  --input-dir outputs/literature/screening/2026-07-14
+```
+
+Use `--require-complete` only when every row has been investigator-screened.
+Validation preserves `gate_status: open`; Gate 2 can close only after screening,
+full-text expansion, comparator/novelty adjudication, official/gray-literature
+update, and evidence-matrix acceptance are complete.
