@@ -555,9 +555,9 @@ def test_summarize_concordance_bh_adjusts_each_metric_within_comparator_family()
                 }
             )
             for condition, public in [
-                ("copd", [1, 2, 3, 4, 5]),
-                ("diabetes", [1, 2, 4, 3, 5]),
-                ("hypertension", [5, 1, 4, 2, 3]),
+                ("copd", [1, 4, 9, 16, 25]),
+                ("diabetes", [1, 2, 10, 4, 20]),
+                ("hypertension", [20, 1, 10, 2, 4]),
             ]
         ],
         ignore_index=True,
@@ -572,14 +572,17 @@ def test_summarize_concordance_bh_adjusts_each_metric_within_comparator_family()
     assert summary.loc["copd", "spearman_p"] == pytest.approx(1.4042654220543672e-24)
     assert summary.loc["diabetes", "spearman_p"] == pytest.approx(0.03738607346849874)
     assert summary.loc["hypertension", "spearman_p"] == pytest.approx(0.6238376647810728)
+    assert summary.loc["copd", "pearson_p"] == pytest.approx(0.0031090131086883516)
+    assert summary.loc["diabetes", "pearson_p"] == pytest.approx(0.1006539687666509)
+    assert summary.loc["hypertension", "pearson_p"] == pytest.approx(0.2610877937427129)
     assert set(summary["comparator_family_id"]) == {"tract_ehr_public_correlation_tests"}
     assert set(summary["multiplicity_denominator"]) == {6}
-    assert summary.loc["copd", "spearman_p_bh"] == pytest.approx(4.21279626616308e-24)
-    assert summary.loc["diabetes", "spearman_p_bh"] == pytest.approx(0.05607911020274811)
-    assert summary.loc["hypertension", "spearman_p_bh"] == pytest.approx(0.6238376647810728)
-    assert summary.loc["copd", "pearson_p_bh"] == pytest.approx(0.0)
-    assert summary.loc["diabetes", "pearson_p_bh"] == pytest.approx(0.05607911020274801)
-    assert summary.loc["hypertension", "pearson_p_bh"] == pytest.approx(0.6238376647810729)
+    assert summary.loc["copd", "spearman_p_bh"] == pytest.approx(8.425592532326162e-24)
+    assert summary.loc["diabetes", "spearman_p_bh"] == pytest.approx(0.07477214693699748)
+    assert summary.loc["hypertension", "spearman_p_bh"] == pytest.approx(0.623837664781073)
+    assert summary.loc["copd", "pearson_p_bh"] == pytest.approx(0.009327039326065056)
+    assert summary.loc["diabetes", "pearson_p_bh"] == pytest.approx(0.15098095314997637)
+    assert summary.loc["hypertension", "pearson_p_bh"] == pytest.approx(0.31330535249125546)
 
 
 def test_summarize_concordance_rejects_empty_schema_valid_input() -> None:
