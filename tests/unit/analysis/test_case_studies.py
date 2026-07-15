@@ -53,7 +53,10 @@ def _row(
         "suppression_flag": numerator < 10,
         "capture_rate": 0.5,
         "reliability_flag": "reliability_available",
+        "source_id": "test_first_party_source",
+        "snapshot_id": "test_first_party_snapshot",
         "source_position_contract": "S4",
+        "disease_value_derivation": "direct_first_party_export_not_interpolated",
     }
 
 
@@ -342,7 +345,21 @@ def test_summarize_resource_quality_preserves_zero_and_uses_explicit_denominator
             "published_measure_unit": ["source_percent_or_rate"] * 4,
             "capture_rate": [0.0, 0.5, None, 1.0],
             "suppression_flag": [False, True, False, False],
-            "reliability_flag": ["pass", "pass", "reliability_missing", "fail"],
+            "reliability_flag": [
+                "reliability_available",
+                "reliability_available",
+                "reliability_missing",
+                "reliability_available",
+            ],
+            "source_id": ["source-b", "source-a", "source-b", "source-a"],
+            "snapshot_id": ["snapshot-2", "snapshot-1", "snapshot-2", "snapshot-1"],
+            "source_position_contract": ["contract-b", "contract-a", "contract-b", "contract-a"],
+            "disease_value_derivation": [
+                "direct_first_party_export_not_interpolated",
+                "direct_first_party_export_not_interpolated",
+                "other_validated_derivation",
+                "direct_first_party_export_not_interpolated",
+            ],
         }
     )
 
@@ -353,8 +370,9 @@ def test_summarize_resource_quality_preserves_zero_and_uses_explicit_denominator
     assert row["years"] == 2
     assert row["denominator_median"] == pytest.approx(100.0)
     assert row["denominator_iqr"] == pytest.approx(150.0)
-    assert row["disease_measure_median_percentage_points"] == pytest.approx(5.0)
+    assert row["disease_measure_median_percentage_points"] == pytest.approx(10.0)
     assert row["disease_measure_iqr_percentage_points"] == pytest.approx(10.0)
+    assert row["disease_measure_eligible_rows"] == 2
     assert row["capture_median"] == pytest.approx(0.5)
     assert row["capture_iqr"] == pytest.approx(0.5)
     assert row["capture_missing_rows"] == 1
@@ -365,13 +383,66 @@ def test_summarize_resource_quality_preserves_zero_and_uses_explicit_denominator
     assert row["suppression_percentage"] == pytest.approx(25.0)
     assert row["disease_value_missing_rows"] == 1
     assert row["disease_value_missing_percentage"] == pytest.approx(25.0)
-    assert row["reliability_qualified_rows"] == 1
-    assert row["reliability_qualified_percentage"] == pytest.approx(25.0)
+    assert row["reliability_available_rows"] == 3
+    assert row["reliability_available_percentage"] == pytest.approx(75.0)
+    assert row["reliability_qualification_status"] == "withheld_pending_reliability_rule"
+    assert pd.isna(row["reliability_qualified_rows"])
+    assert pd.isna(row["reliability_qualified_percentage"])
     assert row["percentage_denominator_rows"] == 4
     assert row["missing_percentage_denominator_rows"] == 4
     assert row["suppression_percentage_denominator_rows"] == 4
     assert row["disease_value_missing_percentage_denominator_rows"] == 4
-    assert row["reliability_qualified_percentage_denominator_rows"] == 4
+    assert row["reliability_available_percentage_denominator_rows"] == 4
+    assert pd.isna(row["reliability_qualified_percentage_denominator_rows"])
+    assert row["source_ids"] == "source-a|source-b"
+    assert row["snapshot_ids"] == "snapshot-1|snapshot-2"
+    assert row["source_position_contracts"] == "contract-a|contract-b"
+    assert row["disease_value_derivations"] == (
+        "direct_first_party_export_not_interpolated|other_validated_derivation"
+    )
+    assert row["direct_first_party_rows"] == 3
+    assert row["direct_first_party_percentage"] == pytest.approx(75.0)
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("numerator", "not-a-number"),
+        ("denominator", "bad"),
+        ("capture_rate", "bad"),
+        ("published_measure_value", "bad"),
+    ],
+)
+def test_summarize_resource_quality_rejects_malformed_numeric_values(
+    column: str, value: str
+) -> None:
+    dataset = _dataset().iloc[[0]].copy()
+    dataset[column] = dataset[column].astype(object)
+    dataset.loc[dataset.index[0], column] = value
+
+    with pytest.raises(CaseStudyAnalysisError, match=f"non-numeric {column}"):
+        summarize_resource_quality(dataset)
+
+
+@pytest.mark.parametrize(
+    "column", ["source_id", "snapshot_id", "source_position_contract", "disease_value_derivation"]
+)
+def test_summarize_resource_quality_requires_nonmissing_provenance(column: str) -> None:
+    dataset = _dataset().iloc[[0]].copy()
+    dataset.loc[dataset.index[0], column] = None
+
+    with pytest.raises(CaseStudyAnalysisError, match=f"missing provenance column: {column}"):
+        summarize_resource_quality(dataset)
+
+
+@pytest.mark.parametrize("value", [1, 0, "False", None])
+def test_summarize_resource_quality_rejects_non_boolean_suppression(value: object) -> None:
+    dataset = _dataset().iloc[[0]].copy()
+    dataset["suppression_flag"] = dataset["suppression_flag"].astype(object)
+    dataset.loc[dataset.index[0], "suppression_flag"] = value
+
+    with pytest.raises(CaseStudyAnalysisError, match="suppression_flag must contain booleans"):
+        summarize_resource_quality(dataset)
 
 
 def _discordance_frame() -> pd.DataFrame:
@@ -423,6 +494,15 @@ def test_classify_discordance_fails_closed_for_degenerate_ties() -> None:
         classify_discordance(frame)
 
 
+def test_classify_discordance_rejects_malformed_numeric_values() -> None:
+    frame = _discordance_frame()
+    frame["ehr_percent_mean_2022_2024"] = frame["ehr_percent_mean_2022_2024"].astype(object)
+    frame.loc[0, "ehr_percent_mean_2022_2024"] = "bad"
+
+    with pytest.raises(CaseStudyAnalysisError, match="non-numeric ehr_percent_mean_2022_2024"):
+        classify_discordance(frame)
+
+
 def test_summarize_concordance_reports_known_quadratic_weighted_kappa() -> None:
     frame = pd.DataFrame(
         {
@@ -447,6 +527,20 @@ def test_summarize_concordance_reports_known_quadratic_weighted_kappa() -> None:
     assert row["pearson_priority"] == "supportive"
     assert row["condition_priority"] == 3
     assert row["comparator_interpretation"] == "neither_measure_is_a_gold_standard"
+
+
+def test_summarize_concordance_reports_known_nonperfect_quadratic_weighted_kappa() -> None:
+    frame = pd.DataFrame(
+        {
+            "condition_id": ["copd"] * 8,
+            "ehr_percent_mean_2022_2024": list(range(8)),
+            "public_comparator_estimate": [0, 1, 2, 4, 3, 5, 6, 7],
+        }
+    )
+
+    row = summarize_concordance(frame).iloc[0]
+
+    assert row["weighted_kappa_quadratic"] == pytest.approx(0.9)
 
 
 def test_summarize_concordance_bh_adjusts_each_metric_within_comparator_family() -> None:
@@ -478,7 +572,29 @@ def test_summarize_concordance_bh_adjusts_each_metric_within_comparator_family()
     assert summary.loc["copd", "spearman_p"] == pytest.approx(1.4042654220543672e-24)
     assert summary.loc["diabetes", "spearman_p"] == pytest.approx(0.03738607346849874)
     assert summary.loc["hypertension", "spearman_p"] == pytest.approx(0.6238376647810728)
-    assert summary.loc["copd", "spearman_p_bh"] == pytest.approx(4.2127962661631015e-24)
+    assert set(summary["comparator_family_id"]) == {"tract_ehr_public_correlation_tests"}
+    assert set(summary["multiplicity_denominator"]) == {6}
+    assert summary.loc["copd", "spearman_p_bh"] == pytest.approx(4.21279626616308e-24)
     assert summary.loc["diabetes", "spearman_p_bh"] == pytest.approx(0.05607911020274811)
     assert summary.loc["hypertension", "spearman_p_bh"] == pytest.approx(0.6238376647810728)
-    assert summary.loc["copd", "pearson_p_bh"] <= summary.loc["copd", "pearson_p"] * 3
+    assert summary.loc["copd", "pearson_p_bh"] == pytest.approx(0.0)
+    assert summary.loc["diabetes", "pearson_p_bh"] == pytest.approx(0.05607911020274801)
+    assert summary.loc["hypertension", "pearson_p_bh"] == pytest.approx(0.6238376647810729)
+
+
+def test_summarize_concordance_rejects_empty_schema_valid_input() -> None:
+    frame = pd.DataFrame(
+        columns=["condition_id", "ehr_percent_mean_2022_2024", "public_comparator_estimate"]
+    )
+
+    with pytest.raises(CaseStudyAnalysisError, match="concordance frame has no rows"):
+        summarize_concordance(frame)
+
+
+def test_summarize_concordance_rejects_malformed_numeric_values() -> None:
+    frame = _discordance_frame()
+    frame["public_comparator_estimate"] = frame["public_comparator_estimate"].astype(object)
+    frame.loc[0, "public_comparator_estimate"] = "bad"
+
+    with pytest.raises(CaseStudyAnalysisError, match="non-numeric public_comparator_estimate"):
+        summarize_concordance(frame)

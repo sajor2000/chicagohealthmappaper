@@ -325,6 +325,10 @@ def summarize_resource_quality(dataset: pd.DataFrame) -> pd.DataFrame:
         "capture_rate",
         "suppression_flag",
         "reliability_flag",
+        "source_id",
+        "snapshot_id",
+        "source_position_contract",
+        "disease_value_derivation",
     }
     _require_columns(dataset, required, "resource quality dataset")
     units = set(dataset["published_measure_unit"].dropna().astype(str).unique())
@@ -334,31 +338,50 @@ def summarize_resource_quality(dataset: pd.DataFrame) -> pd.DataFrame:
         )
 
     working = dataset.copy()
-    working["disease_measure_percentage_points"] = 100 * pd.to_numeric(
-        working["published_measure_value"], errors="coerce"
+    for column in ["numerator", "denominator", "published_measure_value", "capture_rate"]:
+        working[column] = _validated_numeric(working[column], column, "resource quality")
+    valid_suppression = working["suppression_flag"].map(
+        lambda value: isinstance(value, (bool, np.bool_))
     )
+    if not bool(valid_suppression.all()):
+        raise CaseStudyAnalysisError("suppression_flag must contain booleans")
+    for column in [
+        "source_id",
+        "snapshot_id",
+        "source_position_contract",
+        "disease_value_derivation",
+    ]:
+        if working[column].isna().any():
+            raise CaseStudyAnalysisError(
+                f"resource quality has missing provenance column: {column}"
+            )
+
+    working["disease_measure_percentage_points"] = 100 * working["published_measure_value"]
     working["missing_state"] = working[["numerator", "denominator"]].isna().any(axis=1)
     working["disease_value_missing"] = working["published_measure_value"].isna()
-    reliability_available = working["reliability_flag"].isin(["pass", "reliability_available"])
-    working["reliability_qualified"] = (
-        reliability_available
-        & ~working["suppression_flag"].fillna(True).astype(bool)
-        & ~working["missing_state"]
-        & ~working["disease_value_missing"]
+    working["disease_measure_eligible"] = (
+        ~working["suppression_flag"] & ~working["disease_value_missing"]
     )
+    working["reliability_available"] = working["reliability_flag"].eq("reliability_available")
 
     records: list[dict[str, object]] = []
     group_columns = ["geography_type", "condition_id"]
     for keys, group in working.groupby(group_columns, dropna=False, sort=True, observed=False):
         rows = int(len(group))
-        denominator = pd.to_numeric(group["denominator"], errors="coerce")
-        measure = pd.to_numeric(group["disease_measure_percentage_points"], errors="coerce")
-        capture = pd.to_numeric(group["capture_rate"], errors="coerce")
+        denominator = group["denominator"]
+        measure = group["disease_measure_percentage_points"].where(
+            group["disease_measure_eligible"]
+        )
+        capture = group["capture_rate"]
         capture_missing_rows = int(capture.isna().sum())
         missing_rows = int(group["missing_state"].sum())
-        suppressed_rows = int(group["suppression_flag"].fillna(False).astype(bool).sum())
+        suppressed_rows = int(group["suppression_flag"].sum())
         disease_missing_rows = int(group["disease_value_missing"].sum())
-        reliability_rows = int(group["reliability_qualified"].sum())
+        disease_eligible_rows = int(group["disease_measure_eligible"].sum())
+        reliability_available_rows = int(group["reliability_available"].sum())
+        direct_first_party_rows = int(
+            group["disease_value_derivation"].eq("direct_first_party_export_not_interpolated").sum()
+        )
         records.append(
             {
                 "geography_type": keys[0],
@@ -370,6 +393,7 @@ def summarize_resource_quality(dataset: pd.DataFrame) -> pd.DataFrame:
                 "denominator_iqr": _iqr(denominator),
                 "disease_measure_median_percentage_points": float(measure.median()),
                 "disease_measure_iqr_percentage_points": _iqr(measure),
+                "disease_measure_eligible_rows": disease_eligible_rows,
                 "capture_median": float(capture.median()),
                 "capture_iqr": _iqr(capture),
                 "capture_missing_rows": capture_missing_rows,
@@ -380,13 +404,23 @@ def summarize_resource_quality(dataset: pd.DataFrame) -> pd.DataFrame:
                 "suppression_percentage": _percentage(suppressed_rows, rows),
                 "disease_value_missing_rows": disease_missing_rows,
                 "disease_value_missing_percentage": _percentage(disease_missing_rows, rows),
-                "reliability_qualified_rows": reliability_rows,
-                "reliability_qualified_percentage": _percentage(reliability_rows, rows),
+                "reliability_available_rows": reliability_available_rows,
+                "reliability_available_percentage": _percentage(reliability_available_rows, rows),
+                "reliability_qualification_status": "withheld_pending_reliability_rule",
+                "reliability_qualified_rows": pd.NA,
+                "reliability_qualified_percentage": pd.NA,
                 "percentage_denominator_rows": rows,
                 "missing_percentage_denominator_rows": rows,
                 "suppression_percentage_denominator_rows": rows,
                 "disease_value_missing_percentage_denominator_rows": rows,
-                "reliability_qualified_percentage_denominator_rows": rows,
+                "reliability_available_percentage_denominator_rows": rows,
+                "reliability_qualified_percentage_denominator_rows": pd.NA,
+                "source_ids": _sorted_ids(group["source_id"]),
+                "snapshot_ids": _sorted_ids(group["snapshot_id"]),
+                "source_position_contracts": _sorted_ids(group["source_position_contract"]),
+                "disease_value_derivations": _sorted_ids(group["disease_value_derivation"]),
+                "direct_first_party_rows": direct_first_party_rows,
+                "direct_first_party_percentage": _percentage(direct_first_party_rows, rows),
             }
         )
     return pd.DataFrame.from_records(records).sort_values(group_columns, kind="mergesort")
@@ -403,6 +437,9 @@ def classify_discordance(
     _require_columns(frame, required, "concordance frame")
     if frame.empty:
         raise CaseStudyAnalysisError("concordance frame has no rows")
+    frame = frame.copy()
+    for column in ["ehr_percent_mean_2022_2024", "public_comparator_estimate"]:
+        frame[column] = _validated_numeric(frame[column], column, "concordance frame")
 
     quantiles = (0.25, 0.5, 0.75) if bins == "quartile" else (1 / 3, 0.5, 2 / 3)
     classified_groups: list[pd.DataFrame] = []
@@ -448,6 +485,11 @@ def summarize_concordance(frame: pd.DataFrame) -> pd.DataFrame:
 
     required = {"condition_id", "ehr_percent_mean_2022_2024", "public_comparator_estimate"}
     _require_columns(frame, required, "concordance frame")
+    if frame.empty:
+        raise CaseStudyAnalysisError("concordance frame has no rows")
+    frame = frame.copy()
+    for column in ["ehr_percent_mean_2022_2024", "public_comparator_estimate"]:
+        frame[column] = _validated_numeric(frame[column], column, "concordance frame")
     records: list[dict[str, object]] = []
     category_names = [
         "concordant_high",
@@ -538,8 +580,13 @@ def summarize_concordance(frame: pd.DataFrame) -> pd.DataFrame:
         records.append(record)
 
     summary = pd.DataFrame.from_records(records)
-    summary["spearman_p_bh"] = _benjamini_hochberg(summary["spearman_p"])
-    summary["pearson_p_bh"] = _benjamini_hochberg(summary["pearson_p"])
+    combined_p = pd.concat([summary["spearman_p"], summary["pearson_p"]], ignore_index=True)
+    combined_adjusted = _benjamini_hochberg(combined_p)
+    condition_count = len(summary)
+    summary["spearman_p_bh"] = combined_adjusted.iloc[:condition_count].to_numpy()
+    summary["pearson_p_bh"] = combined_adjusted.iloc[condition_count:].to_numpy()
+    summary["comparator_family_id"] = "tract_ehr_public_correlation_tests"
+    summary["multiplicity_denominator"] = int(combined_p.notna().sum())
     return summary.sort_values(["condition_priority", "condition_id"], kind="mergesort")
 
 
@@ -547,6 +594,18 @@ def _require_columns(frame: pd.DataFrame, required: set[str], label: str) -> Non
     missing = sorted(required - set(frame.columns))
     if missing:
         raise CaseStudyAnalysisError(f"{label} is missing columns: {missing}")
+
+
+def _validated_numeric(values: pd.Series, column: str, label: str) -> pd.Series:
+    numeric = pd.to_numeric(values, errors="coerce")
+    malformed = values.notna() & (numeric.isna() | ~np.isfinite(numeric))
+    if malformed.any():
+        raise CaseStudyAnalysisError(f"{label} has non-numeric {column}")
+    return numeric
+
+
+def _sorted_ids(values: pd.Series) -> str:
+    return "|".join(sorted(set(values.astype(str))))
 
 
 def _iqr(values: pd.Series) -> float:
