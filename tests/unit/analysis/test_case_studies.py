@@ -39,6 +39,7 @@ def _row(
         "numerator": numerator,
         "denominator": denominator,
         "published_measure_value": measure,
+        "published_measure_unit": "source_percent_or_rate",
         "life_expectancy_estimate": 75.0 + int(year) - 2022
         if geography_type == "chicago_community_area"
         else None,
@@ -79,26 +80,26 @@ def _dataset() -> pd.DataFrame:
                     7.0,
                 ),
                 _row("chicago_community_area", "01", year, "copd", 50, 1000, 5.0),
-                _row("census_tract", "17031010100", year, "hypertension", 20, 100, 20.0),
+                _row("census_tract", "17031010100", year, "hypertension", 20, 100, 0.20),
                 _row(
                     "census_tract",
                     "17031010100",
                     year,
                     "diabetes_with_complication",
-                    4,
+                    40,
                     100,
-                    4.0,
+                    0.04,
                 ),
                 _row(
                     "census_tract",
                     "17031010100",
                     year,
                     "diabetes_without_complication",
-                    6,
+                    60,
                     100,
-                    6.0,
+                    0.06,
                 ),
-                _row("census_tract", "17031010100", year, "copd", 8, 100, 8.0),
+                _row("census_tract", "17031010100", year, "copd", 12, 100, 0.12),
             ]
         )
     return pd.DataFrame(rows)
@@ -123,6 +124,51 @@ def test_build_primary_community_frame_sums_contemporary_exposures() -> None:
     assert row["copd_ehr_percent_2022_2024"] == pytest.approx(5.0)
 
 
+def test_build_primary_community_frame_excludes_suppressed_annual_exposure() -> None:
+    dataset = _dataset()
+    suppressed = (
+        (dataset["geography_type"] == "chicago_community_area")
+        & (dataset["condition_id"] == "hypertension")
+        & (dataset["time_period"] == "2023")
+    )
+    dataset.loc[suppressed, ["numerator", "published_measure_value"]] = [5, 0.005]
+    dataset.loc[suppressed, "suppression_flag"] = True
+
+    frame = build_primary_community_frame(dataset)
+
+    row = frame.iloc[0]
+    assert row["hypertension_numerator_sum"] == 200
+    assert row["hypertension_denominator_sum"] == 2000
+    assert row["hypertension_eligible_annual_rows"] == 2
+    assert row["hypertension_ineligible_annual_rows"] == 1
+    assert bool(row["hypertension_exposure_complete"]) is False
+
+
+@pytest.mark.parametrize("unavailable_reason", ["suppressed", "missing"])
+def test_build_primary_community_frame_requires_both_diabetes_components_per_year(
+    unavailable_reason: str,
+) -> None:
+    dataset = _dataset()
+    component = (
+        (dataset["geography_type"] == "chicago_community_area")
+        & (dataset["condition_id"] == "diabetes_with_complication")
+        & (dataset["time_period"] == "2023")
+    )
+    if unavailable_reason == "suppressed":
+        dataset.loc[component, "suppression_flag"] = True
+    else:
+        dataset = dataset.loc[~component].copy()
+
+    frame = build_primary_community_frame(dataset)
+
+    row = frame.iloc[0]
+    assert row["diabetes_numerator_sum"] == 200
+    assert row["diabetes_denominator_sum"] == 2000
+    assert row["diabetes_eligible_annual_rows"] == 2
+    assert row["diabetes_ineligible_annual_rows"] == 1
+    assert bool(row["diabetes_exposure_complete"]) is False
+
+
 def test_build_tract_concordance_frame_and_summary() -> None:
     frame = build_tract_concordance_frame(_dataset())
     summary = summarize_concordance(frame)
@@ -134,6 +180,71 @@ def test_build_tract_concordance_frame_and_summary() -> None:
     assert diabetes["ehr_percent_mean_2022_2024"] == pytest.approx(10.0)
     assert "spearman_r" in set(summary.columns)
     assert summary["rows"].sum() == 3
+
+
+@pytest.mark.parametrize("unavailable_reason", ["suppressed", "missing"])
+def test_build_tract_concordance_requires_both_diabetes_components_per_year(
+    unavailable_reason: str,
+) -> None:
+    dataset = _dataset()
+    component = (
+        (dataset["geography_type"] == "census_tract")
+        & (dataset["condition_id"] == "diabetes_with_complication")
+        & (dataset["time_period"] == "2023")
+    )
+    if unavailable_reason == "suppressed":
+        dataset.loc[component, "suppression_flag"] = True
+    else:
+        dataset = dataset.loc[~component].copy()
+
+    frame = build_tract_concordance_frame(dataset)
+
+    diabetes = frame.loc[frame["condition_id"] == "diabetes"].iloc[0]
+    assert diabetes["ehr_percent_mean_2022_2024"] == pytest.approx(10.0)
+    assert diabetes["eligible_annual_rows"] == 2
+    assert diabetes["ineligible_annual_rows"] == 1
+
+
+def test_build_tract_concordance_converts_source_proportion_to_percentage_points() -> None:
+    dataset = _dataset()
+    mask = (dataset["geography_type"] == "census_tract") & (
+        dataset["condition_id"] == "hypertension"
+    )
+    dataset.loc[mask, "published_measure_value"] = 0.20
+
+    frame = build_tract_concordance_frame(dataset)
+
+    hypertension = frame.loc[frame["condition_id"] == "hypertension"].iloc[0]
+    assert hypertension["ehr_percent_mean_2022_2024"] == pytest.approx(20.0)
+
+
+def test_build_tract_concordance_rejects_unknown_source_measure_units() -> None:
+    dataset = _dataset()
+    dataset.loc[dataset["geography_type"] == "census_tract", "published_measure_unit"] = "unknown"
+
+    with pytest.raises(CaseStudyAnalysisError, match="published measure units"):
+        build_tract_concordance_frame(dataset)
+
+
+def test_summarize_concordance_drops_incomplete_ehr_public_pairs() -> None:
+    frame = pd.DataFrame(
+        {
+            "condition_id": ["copd"] * 5,
+            "ehr_percent_mean_2022_2024": [10.0, 20.0, 30.0, float("nan"), 50.0],
+            "public_comparator_estimate": [12.0, 22.0, 32.0, 42.0, float("nan")],
+            "signed_difference": [-2.0, -2.0, -2.0, float("nan"), float("nan")],
+            "absolute_difference": [2.0, 2.0, 2.0, float("nan"), float("nan")],
+        }
+    )
+
+    summary = summarize_concordance(frame)
+
+    row = summary.iloc[0]
+    assert row["rows"] == 3
+    assert row["spearman_r"] == pytest.approx(1.0)
+    assert row["pearson_r"] == pytest.approx(1.0)
+    assert row["median_signed_difference"] == pytest.approx(-2.0)
+    assert row["median_absolute_difference"] == pytest.approx(2.0)
 
 
 def test_summarize_dataset_shape_is_human_readable() -> None:

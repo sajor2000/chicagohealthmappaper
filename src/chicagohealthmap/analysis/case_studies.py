@@ -12,6 +12,10 @@ PRIMARY_KEY = ["geography_type", "geography_id", "time_period", "condition_id"]
 COMMUNITY = "chicago_community_area"
 TRACT = "census_tract"
 CONTEMPORARY_YEARS = ("2022", "2023", "2024")
+DIABETES_COMPONENTS = {
+    "diabetes_with_complication",
+    "diabetes_without_complication",
+}
 
 
 class CaseStudyAnalysisError(ValueError):
@@ -51,6 +55,7 @@ def validate_analytic_dataset(dataset: pd.DataFrame) -> None:
         "numerator",
         "denominator",
         "published_measure_value",
+        "published_measure_unit",
         "life_expectancy_estimate",
         "public_comparator_estimate",
         "public_comparator_role",
@@ -84,40 +89,96 @@ def summarize_dataset_shape(dataset: pd.DataFrame) -> pd.DataFrame:
 
 
 def _condition_summary(rows: pd.DataFrame, output_prefix: str) -> pd.DataFrame:
+    rows = rows.copy()
+    rows["annual_eligible"] = (
+        rows["suppression_flag"].eq(False) & rows["numerator"].notna() & rows["denominator"].notna()
+    )
+    rows["eligible_numerator"] = rows["numerator"].where(rows["annual_eligible"])
+    rows["eligible_denominator"] = rows["denominator"].where(rows["annual_eligible"])
     grouped = rows.groupby(["geography_id", "geography_name"], dropna=False)
     summary = grouped.agg(
         **{
-            f"{output_prefix}_numerator_sum": ("numerator", "sum"),
-            f"{output_prefix}_denominator_sum": ("denominator", "sum"),
+            f"{output_prefix}_numerator_sum": ("eligible_numerator", "sum"),
+            f"{output_prefix}_denominator_sum": ("eligible_denominator", "sum"),
             f"{output_prefix}_annual_rows": ("time_period", "nunique"),
+            f"{output_prefix}_eligible_annual_rows": ("annual_eligible", "sum"),
             f"{output_prefix}_suppressed_rows": ("suppression_flag", "sum"),
         }
+    )
+    summary[f"{output_prefix}_ineligible_annual_rows"] = (
+        summary[f"{output_prefix}_annual_rows"] - summary[f"{output_prefix}_eligible_annual_rows"]
     )
     summary[f"{output_prefix}_ehr_percent_2022_2024"] = (
         100
         * summary[f"{output_prefix}_numerator_sum"]
         / summary[f"{output_prefix}_denominator_sum"]
     )
+    summary[f"{output_prefix}_exposure_complete"] = summary[
+        f"{output_prefix}_eligible_annual_rows"
+    ].eq(len(CONTEMPORARY_YEARS))
     return summary
 
 
 def _diabetes_summary(rows: pd.DataFrame) -> pd.DataFrame:
-    numerator = rows.groupby(["geography_id", "geography_name"], dropna=False).agg(
-        diabetes_numerator_sum=("numerator", "sum"),
-        diabetes_component_rows=("condition_id", "size"),
-        diabetes_suppressed_rows=("suppression_flag", "sum"),
+    rows = rows.copy()
+    rows["component_eligible"] = (
+        rows["condition_id"].isin(DIABETES_COMPONENTS)
+        & rows["suppression_flag"].eq(False)
+        & rows["numerator"].notna()
+        & rows["denominator"].notna()
+        & rows["published_measure_value"].notna()
     )
-    denominators = (
-        rows.groupby(["geography_id", "geography_name", "time_period"], dropna=False)["denominator"]
-        .max()
-        .groupby(["geography_id", "geography_name"], dropna=False)
-        .sum()
+    group_cols = ["geography_id", "geography_name", "time_period"]
+    annual = (
+        rows.groupby(group_cols, dropna=False)
+        .agg(
+            numerator=("numerator", "sum"),
+            denominator=("denominator", "max"),
+            eligible_components=(
+                "condition_id",
+                lambda values: set(values[rows.loc[values.index, "component_eligible"]]),
+            ),
+            component_rows=("condition_id", "size"),
+            suppressed_rows=("suppression_flag", "sum"),
+        )
+        .reset_index()
     )
-    output = numerator.join(denominators.rename("diabetes_denominator_sum"))
+    areas = rows[["geography_id", "geography_name"]].drop_duplicates()
+    expected = areas.merge(pd.DataFrame({"time_period": CONTEMPORARY_YEARS}), how="cross")
+    annual = expected.merge(annual, on=group_cols, how="left")
+    annual["annual_eligible"] = annual["eligible_components"].map(
+        lambda components: components == DIABETES_COMPONENTS
+    )
+    annual["eligible_numerator"] = annual["numerator"].where(annual["annual_eligible"])
+    annual["eligible_denominator"] = annual["denominator"].where(annual["annual_eligible"])
+    output = annual.groupby(["geography_id", "geography_name"], dropna=False).agg(
+        diabetes_numerator_sum=("eligible_numerator", "sum"),
+        diabetes_denominator_sum=("eligible_denominator", "sum"),
+        diabetes_component_rows=("component_rows", "sum"),
+        diabetes_suppressed_rows=("suppressed_rows", "sum"),
+        diabetes_eligible_annual_rows=("annual_eligible", "sum"),
+    )
+    output["diabetes_ineligible_annual_rows"] = (
+        len(CONTEMPORARY_YEARS) - output["diabetes_eligible_annual_rows"]
+    )
     output["diabetes_ehr_percent_2022_2024"] = (
         100 * output["diabetes_numerator_sum"] / output["diabetes_denominator_sum"]
     )
+    output["diabetes_exposure_complete"] = output["diabetes_eligible_annual_rows"].eq(
+        len(CONTEMPORARY_YEARS)
+    )
     return output
+
+
+def _published_proportions_as_percentage_points(rows: pd.DataFrame) -> pd.Series:
+    if rows.empty:
+        return pd.Series(index=rows.index, dtype=float)
+    units = set(rows["published_measure_unit"].dropna().astype(str).unique())
+    if units != {"source_percent_or_rate"}:
+        raise CaseStudyAnalysisError(
+            f"tract concordance has unsupported published measure units: {sorted(units)}"
+        )
+    return 100 * rows["published_measure_value"]
 
 
 def build_primary_community_frame(dataset: pd.DataFrame) -> pd.DataFrame:
@@ -154,7 +215,15 @@ def build_tract_concordance_frame(dataset: pd.DataFrame) -> pd.DataFrame:
         & dataset["public_comparator_estimate"].notna()
     ].copy()
     non_diabetes = tract[tract["condition_family"] != "diabetes"].copy()
-    non_diabetes["ehr_percent_annual"] = non_diabetes["published_measure_value"]
+    non_diabetes["annual_eligible"] = (
+        non_diabetes["suppression_flag"].eq(False)
+        & non_diabetes["numerator"].notna()
+        & non_diabetes["denominator"].notna()
+        & non_diabetes["published_measure_value"].notna()
+    )
+    non_diabetes["ehr_percent_annual"] = _published_proportions_as_percentage_points(
+        non_diabetes
+    ).where(non_diabetes["annual_eligible"])
     non_diabetes["concordance_condition_id"] = non_diabetes["condition_id"]
     non_diabetes["concordance_source_label"] = non_diabetes["source_condition_label"]
     diabetes = tract[tract["condition_family"] == "diabetes"].copy()
@@ -170,6 +239,7 @@ def build_tract_concordance_frame(dataset: pd.DataFrame) -> pd.DataFrame:
             capture_rate_mean_2022_2024=("capture_rate", "mean"),
             suppressed_rows=("suppression_flag", "sum"),
             annual_rows=("time_period", "nunique"),
+            eligible_annual_rows=("annual_eligible", "sum"),
         )
         .reset_index()
         .rename(
@@ -179,6 +249,7 @@ def build_tract_concordance_frame(dataset: pd.DataFrame) -> pd.DataFrame:
             }
         )
     )
+    frame["ineligible_annual_rows"] = frame["annual_rows"] - frame["eligible_annual_rows"]
     frame["signed_difference"] = (
         frame["ehr_percent_mean_2022_2024"] - frame["public_comparator_estimate"]
     )
@@ -189,19 +260,38 @@ def build_tract_concordance_frame(dataset: pd.DataFrame) -> pd.DataFrame:
 def _combined_diabetes_tract_years(diabetes: pd.DataFrame) -> pd.DataFrame:
     if diabetes.empty:
         return diabetes.assign(ehr_percent_annual=[], concordance_condition_id=[])
+    diabetes = diabetes.copy()
+    diabetes["ehr_percent_component"] = _published_proportions_as_percentage_points(diabetes)
+    diabetes["component_eligible"] = (
+        diabetes["condition_id"].isin(DIABETES_COMPONENTS)
+        & diabetes["suppression_flag"].eq(False)
+        & diabetes["numerator"].notna()
+        & diabetes["denominator"].notna()
+        & diabetes["published_measure_value"].notna()
+    )
     group_cols = ["geography_id", "time_period"]
     combined = (
         diabetes.groupby(group_cols, dropna=False)
         .agg(
             numerator=("numerator", "sum"),
             denominator=("denominator", "max"),
-            ehr_percent_annual=("published_measure_value", "sum"),
+            ehr_percent_annual=("ehr_percent_component", "sum"),
+            eligible_components=(
+                "condition_id",
+                lambda values: set(values[diabetes.loc[values.index, "component_eligible"]]),
+            ),
             public_comparator_estimate=("public_comparator_estimate", "first"),
             public_comparator_measure_id=("public_comparator_measure_id", "first"),
             capture_rate=("capture_rate", "mean"),
             suppression_flag=("suppression_flag", "sum"),
         )
         .reset_index()
+    )
+    combined["annual_eligible"] = combined["eligible_components"].map(
+        lambda components: components == DIABETES_COMPONENTS
+    )
+    combined["ehr_percent_annual"] = combined["ehr_percent_annual"].where(
+        combined["annual_eligible"]
     )
     combined["concordance_condition_id"] = "diabetes"
     combined["concordance_source_label"] = "diabetes_combined_components"
@@ -213,6 +303,7 @@ def summarize_concordance(frame: pd.DataFrame) -> pd.DataFrame:
 
     records: list[CorrelationResult] = []
     for condition_id, group in frame.groupby("condition_id", sort=True):
+        group = group.dropna(subset=["ehr_percent_mean_2022_2024", "public_comparator_estimate"])
         x = group["ehr_percent_mean_2022_2024"].astype(float)
         y = group["public_comparator_estimate"].astype(float)
         spearman_r: float | None
