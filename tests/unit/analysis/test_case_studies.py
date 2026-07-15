@@ -200,6 +200,21 @@ def test_diabetes_aggregation_rejects_unexpected_family_component() -> None:
         build_primary_community_frame(dataset)
 
 
+def test_diabetes_aggregation_rejects_null_family_condition_id() -> None:
+    dataset = _dataset()
+    unidentified = dataset.loc[
+        (dataset["geography_type"] == "chicago_community_area")
+        & (dataset["condition_id"] == "hypertension")
+        & (dataset["time_period"] == "2022")
+    ].copy()
+    unidentified["condition_id"] = None
+    unidentified["condition_family"] = "diabetes"
+    dataset = pd.concat([dataset, unidentified], ignore_index=True)
+
+    with pytest.raises(CaseStudyAnalysisError, match="null diabetes condition IDs"):
+        build_primary_community_frame(dataset)
+
+
 def test_build_tract_concordance_frame_and_summary() -> None:
     frame = build_tract_concordance_frame(_dataset())
     summary = summarize_concordance(frame)

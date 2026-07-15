@@ -70,12 +70,10 @@ def validate_analytic_dataset(dataset: pd.DataFrame) -> None:
     duplicate_count = int(dataset.duplicated(PRIMARY_KEY).sum())
     if duplicate_count:
         raise CaseStudyAnalysisError(f"analytic dataset has {duplicate_count} duplicate keys")
-    diabetes_conditions = set(
-        dataset.loc[dataset["condition_family"] == "diabetes", "condition_id"]
-        .dropna()
-        .astype(str)
-        .unique()
-    )
+    diabetes_rows = dataset.loc[dataset["condition_family"] == "diabetes"]
+    if diabetes_rows["condition_id"].isna().any():
+        raise CaseStudyAnalysisError("analytic dataset has null diabetes condition IDs")
+    diabetes_conditions = set(diabetes_rows["condition_id"].astype(str).unique())
     unexpected_diabetes = diabetes_conditions - DIABETES_COMPONENTS
     if unexpected_diabetes:
         raise CaseStudyAnalysisError(
