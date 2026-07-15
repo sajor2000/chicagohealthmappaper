@@ -70,6 +70,17 @@ def validate_analytic_dataset(dataset: pd.DataFrame) -> None:
     duplicate_count = int(dataset.duplicated(PRIMARY_KEY).sum())
     if duplicate_count:
         raise CaseStudyAnalysisError(f"analytic dataset has {duplicate_count} duplicate keys")
+    diabetes_conditions = set(
+        dataset.loc[dataset["condition_family"] == "diabetes", "condition_id"]
+        .dropna()
+        .astype(str)
+        .unique()
+    )
+    unexpected_diabetes = diabetes_conditions - DIABETES_COMPONENTS
+    if unexpected_diabetes:
+        raise CaseStudyAnalysisError(
+            f"analytic dataset has unexpected diabetes components: {sorted(unexpected_diabetes)}"
+        )
 
 
 def summarize_dataset_shape(dataset: pd.DataFrame) -> pd.DataFrame:
@@ -174,7 +185,7 @@ def _published_proportions_as_percentage_points(rows: pd.DataFrame) -> pd.Series
     if rows.empty:
         return pd.Series(index=rows.index, dtype=float)
     units = set(rows["published_measure_unit"].dropna().astype(str).unique())
-    if units != {"source_percent_or_rate"}:
+    if rows["published_measure_unit"].isna().any() or units != {"source_percent_or_rate"}:
         raise CaseStudyAnalysisError(
             f"tract concordance has unsupported published measure units: {sorted(units)}"
         )
@@ -201,7 +212,12 @@ def build_primary_community_frame(dataset: pd.DataFrame) -> pd.DataFrame:
     diabetes = _diabetes_summary(community[community["condition_family"] == "diabetes"])
     copd = _condition_summary(community[community["condition_id"] == "copd"], "copd")
     frame = outcome.join([hypertension, diabetes, copd], how="left").reset_index()
-    frame["primary_model_complete"] = frame["life_expectancy_years_complete"].eq(3)
+    frame["primary_model_complete"] = (
+        frame["life_expectancy_years_complete"].eq(len(CONTEMPORARY_YEARS))
+        & frame["hypertension_exposure_complete"]
+        & frame["diabetes_exposure_complete"]
+        & frame["copd_exposure_complete"]
+    )
     return frame.sort_values("geography_id", kind="mergesort")
 
 
@@ -287,6 +303,16 @@ def _combined_diabetes_tract_years(diabetes: pd.DataFrame) -> pd.DataFrame:
         )
         .reset_index()
     )
+    expected = (
+        diabetes[["geography_id"]]
+        .drop_duplicates()
+        .merge(pd.DataFrame({"time_period": CONTEMPORARY_YEARS}), how="cross")
+    )
+    combined = expected.merge(combined, on=group_cols, how="left")
+    for column in ["public_comparator_estimate", "public_comparator_measure_id"]:
+        combined[column] = combined.groupby("geography_id", dropna=False)[column].transform(
+            lambda values: values.ffill().bfill()
+        )
     combined["annual_eligible"] = combined["eligible_components"].map(
         lambda components: components == DIABETES_COMPONENTS
     )

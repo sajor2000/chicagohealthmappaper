@@ -144,6 +144,22 @@ def test_build_primary_community_frame_excludes_suppressed_annual_exposure() -> 
     assert bool(row["hypertension_exposure_complete"]) is False
 
 
+def test_primary_model_complete_requires_all_exposures_and_outcome_complete() -> None:
+    dataset = _dataset()
+    suppressed = (
+        (dataset["geography_type"] == "chicago_community_area")
+        & (dataset["condition_id"] == "copd")
+        & (dataset["time_period"] == "2023")
+    )
+    dataset.loc[suppressed, "suppression_flag"] = True
+
+    row = build_primary_community_frame(dataset).iloc[0]
+
+    assert row["life_expectancy_years_complete"] == 3
+    assert bool(row["copd_exposure_complete"]) is False
+    assert bool(row["primary_model_complete"]) is False
+
+
 @pytest.mark.parametrize("unavailable_reason", ["suppressed", "missing"])
 def test_build_primary_community_frame_requires_both_diabetes_components_per_year(
     unavailable_reason: str,
@@ -167,6 +183,21 @@ def test_build_primary_community_frame_requires_both_diabetes_components_per_yea
     assert row["diabetes_eligible_annual_rows"] == 2
     assert row["diabetes_ineligible_annual_rows"] == 1
     assert bool(row["diabetes_exposure_complete"]) is False
+
+
+def test_diabetes_aggregation_rejects_unexpected_family_component() -> None:
+    dataset = _dataset()
+    unexpected = dataset.loc[
+        (dataset["geography_type"] == "chicago_community_area")
+        & (dataset["condition_id"] == "hypertension")
+        & (dataset["time_period"] == "2022")
+    ].copy()
+    unexpected["condition_id"] = "diabetes_other"
+    unexpected["condition_family"] = "diabetes"
+    dataset = pd.concat([dataset, unexpected], ignore_index=True)
+
+    with pytest.raises(CaseStudyAnalysisError, match="unexpected diabetes components"):
+        build_primary_community_frame(dataset)
 
 
 def test_build_tract_concordance_frame_and_summary() -> None:
@@ -205,6 +236,23 @@ def test_build_tract_concordance_requires_both_diabetes_components_per_year(
     assert diabetes["ineligible_annual_rows"] == 1
 
 
+def test_build_tract_concordance_materializes_absent_diabetes_year() -> None:
+    dataset = _dataset()
+    absent_year = (
+        (dataset["geography_type"] == "census_tract")
+        & (dataset["condition_family"] == "diabetes")
+        & (dataset["time_period"] == "2023")
+    )
+    dataset = dataset.loc[~absent_year].copy()
+
+    frame = build_tract_concordance_frame(dataset)
+
+    diabetes = frame.loc[frame["condition_id"] == "diabetes"].iloc[0]
+    assert diabetes["annual_rows"] == 3
+    assert diabetes["eligible_annual_rows"] == 2
+    assert diabetes["ineligible_annual_rows"] == 1
+
+
 def test_build_tract_concordance_converts_source_proportion_to_percentage_points() -> None:
     dataset = _dataset()
     mask = (dataset["geography_type"] == "census_tract") & (
@@ -221,6 +269,15 @@ def test_build_tract_concordance_converts_source_proportion_to_percentage_points
 def test_build_tract_concordance_rejects_unknown_source_measure_units() -> None:
     dataset = _dataset()
     dataset.loc[dataset["geography_type"] == "census_tract", "published_measure_unit"] = "unknown"
+
+    with pytest.raises(CaseStudyAnalysisError, match="published measure units"):
+        build_tract_concordance_frame(dataset)
+
+
+def test_build_tract_concordance_rejects_mixed_valid_and_missing_units() -> None:
+    dataset = _dataset()
+    tract_index = dataset.index[dataset["geography_type"] == "census_tract"]
+    dataset.loc[tract_index[0], "published_measure_unit"] = None
 
     with pytest.raises(CaseStudyAnalysisError, match="published measure units"):
         build_tract_concordance_frame(dataset)
