@@ -64,8 +64,11 @@ both Gate 2 and Gate 3.
 
 - Gate 2 remains open until investigator title/abstract screening, full-text
   extraction, comparator adjudication, and novelty review are complete.
-- Gate 3 remains closed until source-owner evidence verifies first-party measure,
-  denominator, suppression, reliability, and age-adjustment semantics.
+- Gate 3 remains closed for analysis-ready field use until the generated S4
+  mapping packet promotes exact first-party source positions for measure,
+  denominator, suppression, reliability, and age-adjustment semantics. The
+  ChicagoHealthMap website glossary is now accepted as authoritative S4 methods
+  evidence for the concept definitions.
 - Gate 4 passing is limited to public-source acquisition, normalization,
   citations, immutable provenance, and field lineage. It is not permission to use
   unresolved first-party fields analytically.

@@ -105,6 +105,29 @@ def _gate_3(root: Path) -> dict[str, Any]:
     }
 
 
+def _s4(root: Path) -> dict[str, Any]:
+    try:
+        packet = _read_json(root, "docs/analysis/s4_methods_mapping.json")
+    except ReadinessError:
+        return {
+            "status": "blocked",
+            "blocked_by": ("S4 methods dictionary mapping packet",),
+            "required_evidence": (
+                "accepted ChicagoHealthMap website methods dictionary and candidate field mapping"
+            ),
+        }
+    return {
+        "status": "methods_dictionary_accepted_mapping_pending",
+        "methods_dictionary_status": packet.get("status", "unknown"),
+        "analysis_authorized": bool(packet.get("analysis_authorized")) is True,
+        "blocked_by": ("candidate position mapping acceptance",),
+        "required_evidence": (
+            "accept exact source positions for phenotype, numerator, denominator, suppression, "
+            "reliability, capture, geography, and time semantics"
+        ),
+    }
+
+
 def assess_readiness(root: Path, *, through: str = "S6") -> ReadinessReport:
     """Assess Gate 2/S4-S6 readiness without authorizing analysis."""
 
@@ -115,17 +138,11 @@ def assess_readiness(root: Path, *, through: str = "S6") -> ReadinessReport:
         raise ReadinessError("root is not a ChicagoHealthMap repository")
     gate_2 = _gate_2(resolved_root)
     gate_3 = _gate_3(resolved_root)
+    s4 = _s4(resolved_root)
     gates = {
         "Gate 2": gate_2,
         "Gate 3": gate_3,
-        "S4": {
-            "status": "blocked",
-            "blocked_by": ("Gate 3 first-party semantics",),
-            "required_evidence": (
-                "data-owner resolution of phenotype, numerator, denominator, "
-                "suppression, reliability, capture, geography, and time semantics"
-            ),
-        },
+        "S4": s4,
         "S5": {
             "status": "blocked",
             "blocked_by": ("S4", "outcome-blinded candidate scoring"),

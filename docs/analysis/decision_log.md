@@ -18,9 +18,11 @@ must never be relabeled as an observed ChicagoHealthMap measure.
 
 **Decision:** case-study selection, analytic-dataset construction, marimo notebooks,
 tables, figures, and manuscript claims are anchored to ChicagoHealthMap.com data.
-External-source availability does not authorize analysis while Gate 3 is closed; the
-549 positional meanings and suppression/denominator semantics still require
-authoritative confirmation before the first-party base can be made analysis-ready.
+The ChicagoHealthMap website data glossary is accepted as authoritative S4
+methods evidence. External-source availability does not authorize analysis while
+Gate 3 positional mapping remains unresolved; the 549 positional meanings still
+require generated mapping acceptance before the first-party base can be made
+analysis-ready.
 
 ## 2026-07-14 — Census adapters implemented; Gate 4 remains open
 
@@ -78,6 +80,19 @@ publication, and confirmatory modeling remain blocked. The notebook does not con
 unverified positional catalog into a semantic schema and does not treat an unevaluated
 quality domain as negative evidence. Source-owner documentation and investigator review
 are required before this gate can be reconsidered.
+
+## 2026-07-15 — ChicagoHealthMap website glossary accepted as S4 methods authority
+
+The investigator instructed Codex to treat the ChicagoHealthMap website data dictionary
+as the authoritative S4 methods dictionary. The repository now records that decision in
+`docs/analysis/s4_methods_mapping.json`, using the official glossary snapshot for
+capture rate, census tract geography, small-cell suppression, standardized mean
+difference, and capture-rate metric definitions.
+
+**Decision: the website dictionary is authoritative for S4 methods definitions.** This
+narrows the remaining blocker to exact source-position mapping. It does not authorize
+confirmatory modeling, Results prose, the final analytic dataset, or the combined marimo
+case-study notebook before S4-S6 readiness is satisfied.
 
 Machine-readable decision: ignored local artifact
 `outputs/quality/gate_3_decision.json`, produced deterministically by

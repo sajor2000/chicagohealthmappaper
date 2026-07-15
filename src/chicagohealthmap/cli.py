@@ -24,6 +24,10 @@ from chicagohealthmap.literature.screening import (
     validate_screening_batches,
 )
 from chicagohealthmap.governance.readiness import ReadinessError, assess_readiness
+from chicagohealthmap.governance.s4_dictionary import (
+    S4DictionaryError,
+    write_s4_dictionary_packet,
+)
 from chicagohealthmap.sources.first_party import (
     SOURCE_ID,
     SNAPSHOT_SUBDIR,
@@ -89,6 +93,7 @@ manuscript_app = typer.Typer(no_args_is_help=True)
 evidence_app = typer.Typer(no_args_is_help=True)
 screening_app = typer.Typer(no_args_is_help=True)
 governance_app = typer.Typer(no_args_is_help=True)
+s4_dictionary_app = typer.Typer(no_args_is_help=True)
 app.add_typer(sources_app, name="sources")
 app.add_typer(ehr_app, name="ehr")
 app.add_typer(external_app, name="external")
@@ -97,6 +102,7 @@ app.add_typer(manuscript_app, name="manuscript")
 app.add_typer(evidence_app, name="evidence")
 evidence_app.add_typer(screening_app, name="screening")
 app.add_typer(governance_app, name="governance")
+governance_app.add_typer(s4_dictionary_app, name="s4-dictionary")
 
 
 @app.callback()
@@ -190,6 +196,25 @@ def governance_readiness_command(
     if check and not report.results_authorized:
         typer.echo("Governance readiness check failed: S4-S6 readiness remains blocked", err=True)
         raise typer.Exit(code=1)
+
+
+@s4_dictionary_app.command("build")
+def governance_s4_dictionary_build_command(
+    output: Path = typer.Option(..., "--output", dir_okay=False),
+) -> None:
+    """Write the accepted ChicagoHealthMap S4 methods dictionary packet."""
+
+    paths = ProjectPaths.discover()
+    try:
+        path = write_s4_dictionary_packet(paths.root, output)
+    except (S4DictionaryError, OSError, ValueError) as error:
+        typer.echo(f"S4 dictionary build failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    try:
+        rendered = path.resolve().relative_to(paths.root.resolve()).as_posix()
+    except ValueError:
+        rendered = path.resolve().as_posix()
+    typer.echo(json.dumps({"output_path": rendered}, indent=2, sort_keys=True))
 
 
 @app.command("rebuild")

@@ -4,16 +4,23 @@ Snapshot: `capricorn_chicagohealthmap_export_2026_05_27` (2026-05-27).
 
 ## Scientific status
 
-**Gate 3: CLOSED.** The archived website glossary describes measures but does not
-provide export column names or their order. No CAPriCORN export specification or
-source-owner correspondence is present in the evidence snapshot. Observed values can
-establish file shape, but they cannot establish semantic identity. Therefore all
-nonempty positions use lossless string contracts with generic names; dependent analyses are blocked
-until the owner supplies a versioned positional specification.
+**Gate 3: CLOSED for analysis-ready field use.** The ChicagoHealthMap website
+data glossary is now accepted as the authoritative S4 methods dictionary for
+measure definitions, geography, capture-rate, suppression, and standardized mean
+difference semantics. The generated S4 packet is
+`docs/analysis/s4_methods_mapping.json`.
 
-No primary key or foreign key is verified. Nullability is conservatively true; unit is
-`source_text`; suppression semantics are unverified. These declarations prevent a
-plausible interpretation from becoming an analysis contract.
+The remaining blocker is narrower: exact export positions still need explicit
+mapping acceptance before generic positional names can be promoted into
+analysis-ready field names. Observed values can establish file shape and support
+candidate mappings, but they should not silently convert a candidate position
+into a final analysis contract.
+
+No primary key or foreign key is final-analysis verified yet. Nullability is
+conservatively true; unit is `source_text`. Suppression semantics are defined by
+the website dictionary, but the exact count/proportion positions that carry
+suppressed displays still require mapping acceptance. These declarations prevent
+a plausible positional interpretation from becoming an analysis contract.
 
 ## Public normalized table contract
 

@@ -20,6 +20,7 @@ def _copy_readiness_fixture(tmp_path: Path) -> Path:
     (root / "pyproject.toml").write_text("[project]\nname = 'fixture'\n", encoding="utf-8")
     for relative in [
         "docs/analysis/gate_2_evidence_packet_attestation.json",
+        "docs/analysis/s4_methods_mapping.json",
         "outputs/quality/gate_3_decision.json",
         "sources/literature/pubmed/snapshots/2026-07-14/screening.csv",
     ]:
@@ -38,7 +39,8 @@ def test_readiness_records_gate_2_packet_attestation_but_blocks_analysis() -> No
     assert report.gates["Gate 2"]["status"] == "packet_accepted_screening_pending"
     assert report.gates["Gate 2"]["pending_screening_decisions"] == 1178
     assert report.gates["Gate 3"]["status"] == "closed"
-    assert report.gates["S4"]["status"] == "blocked"
+    assert report.gates["S4"]["status"] == "methods_dictionary_accepted_mapping_pending"
+    assert report.gates["S4"]["methods_dictionary_status"] == "website_dictionary_authoritative"
     assert report.gates["S5"]["status"] == "blocked"
     assert report.gates["S6"]["status"] == "blocked"
     assert "no confirmatory modeling" in report.blocked_actions

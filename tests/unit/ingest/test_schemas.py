@@ -153,4 +153,6 @@ def test_data_dictionary_lists_every_table_and_unverified_position() -> None:
         for field in schema.fields:
             assert f"`{filename}:{field.name}`" in dictionary
     assert "Gate 3: CLOSED" in dictionary
-    assert "dependent analyses are blocked" in dictionary
+    assert "website dictionary" in dictionary
+    assert "exact export positions still need explicit" in dictionary
+    assert "mapping acceptance before generic positional names" in dictionary
