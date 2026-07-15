@@ -8,8 +8,11 @@
    values alone. The website archive says suppressed values display as `N/A` or `<10`,
    but that interface statement does not define the headerless export encoding.
 
-   Status: `unresolved`; blocks suppression-sensitive ingestion and analysis pending an
-   export-specific owner definition.
+   Status: `guarded`; the website glossary is now authoritative for the public
+   fewer-than-10 display rule, and the S4 packet maps the total and subgroup count
+   blocks. No dedicated raw suppression-state flag is mapped, so public outputs must
+   apply the glossary rule and cannot treat small literal values as publication-ready
+   without tested suppression handling.
 
 2. **website claim of direct age standardization versus reconstructability from released strata**
 
@@ -18,8 +21,10 @@
    assign any position to the archived site's seven stated age strata, and the archive
    does not give export column order.
 
-   Status: `unresolved`; age-standardization reconstructability cannot be evaluated
-   until all subgroup positions are identified by the data owner.
+   Status: `unresolved`; the S4 packet identifies the count, denominator-like, and
+   rate/proportion-like blocks, but subgroup labels and age-standardization
+   reconstructability cannot be evaluated until subgroup positions are explicitly
+   identified or excluded from the analytic contract.
 
 3. **website statement of 38 conditions plus firearm violence versus the observed condition-domain count**
 
@@ -29,8 +34,10 @@
    row count agreement does not verify condition identifiers, active-state semantics, or
    one-to-one membership.
 
-   Status: `unresolved`; count concordance is recorded but is not promoted to semantic
-   verification.
+   Status: `guarded`; count concordance plus website authority supports S4 condition
+   mapping for the case-study frame. Exact phenotype construction details—lookback,
+   encounter requirements, residence anchor, and condition-specific exclusions—remain
+   unresolved for manuscript methods and sensitivity planning.
 
 4. **empty `drug_providers.text`/`wic_locations.text` exports**
 
@@ -43,8 +50,13 @@
    Status: `unresolved`; intended schemas and expected production population require
    owner confirmation.
 
-No resolution is inferred from website text, filenames, or plausible value patterns.
-Gate 3 remains closed because no field position has document-backed semantic evidence.
+The S4 mapping packet now narrows the discrepancies: geography, condition key,
+annual time, total count, paired denominator/rate blocks, and reliability-display
+positions are defensible for guarded S4 case-study mapping. Suppression state,
+subgroup labels, aggregate denominator semantics, SMD numerics, and phenotype
+construction remain unresolved or guarded. Gate 3 remains closed for broad
+analysis-ready ingestion because the schema catalog is intentionally not promoted
+until tested downstream code applies these boundaries.
 
 Task 9 checkpoint (2026-07-14): the strict parser and quality rules were exercised only
 against synthetic, fully verified contracts. The real-snapshot CLI inspected catalog

@@ -39,8 +39,10 @@ def test_readiness_records_gate_2_packet_attestation_but_blocks_analysis() -> No
     assert report.gates["Gate 2"]["status"] == "packet_accepted_screening_pending"
     assert report.gates["Gate 2"]["pending_screening_decisions"] == 1178
     assert report.gates["Gate 3"]["status"] == "closed"
-    assert report.gates["S4"]["status"] == "methods_dictionary_accepted_mapping_pending"
+    assert report.gates["S4"]["status"] == "methods_dictionary_accepted_position_mapping_guarded"
     assert report.gates["S4"]["methods_dictionary_status"] == "website_dictionary_authoritative"
+    assert report.gates["S4"]["case_study_spatial_frame"] == "City of Chicago"
+    assert report.gates["S4"]["position_mapping_status"] == "partial_guarded"
     assert report.gates["S5"]["status"] == "blocked"
     assert report.gates["S6"]["status"] == "blocked"
     assert "no confirmatory modeling" in report.blocked_actions

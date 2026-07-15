@@ -116,15 +116,47 @@ def _s4(root: Path) -> dict[str, Any]:
                 "accepted ChicagoHealthMap website methods dictionary and candidate field mapping"
             ),
         }
-    return {
-        "status": "methods_dictionary_accepted_mapping_pending",
-        "methods_dictionary_status": packet.get("status", "unknown"),
-        "analysis_authorized": bool(packet.get("analysis_authorized")) is True,
-        "blocked_by": ("candidate position mapping acceptance",),
-        "required_evidence": (
+    position_mappings = packet.get("position_mappings", {})
+    guarded = {
+        name
+        for name, mapping in position_mappings.items()
+        if isinstance(mapping, dict) and str(mapping.get("status", "")).endswith("_guarded")
+    }
+    has_case_frame = packet.get("case_study_spatial_frame", {}).get("frame") == "City of Chicago"
+    has_core_positions = all(
+        concept in position_mappings
+        for concept in ("geography", "time_period", "phenotype", "numerator", "capture_rate")
+    )
+    blocked_by: tuple[str, ...]
+    if has_case_frame and has_core_positions:
+        status = "methods_dictionary_accepted_position_mapping_guarded"
+        blocked_by = (
+            "adult-denominator reconstruction guard",
+            "subgroup block audit",
+            "S6 authorization",
+        )
+        required_evidence = (
+            "complete denominator/subgroup audit, S5 outcome-blinded case scoring, and S6 "
+            "signed SAP before final analytic dataset or confirmatory modeling"
+        )
+        position_mapping_status = "partial_guarded" if guarded else "accepted"
+    else:
+        status = "methods_dictionary_accepted_mapping_pending"
+        blocked_by = ("candidate position mapping acceptance",)
+        required_evidence = (
             "accept exact source positions for phenotype, numerator, denominator, suppression, "
             "reliability, capture, geography, and time semantics"
-        ),
+        )
+        position_mapping_status = "pending"
+    return {
+        "status": status,
+        "methods_dictionary_status": packet.get("status", "unknown"),
+        "analysis_authorized": bool(packet.get("analysis_authorized")) is True,
+        "case_study_spatial_frame": packet.get("case_study_spatial_frame", {}).get("frame"),
+        "position_mapping_status": position_mapping_status,
+        "guarded_concepts": tuple(sorted(guarded)),
+        "blocked_by": blocked_by,
+        "required_evidence": required_evidence,
     }
 
 

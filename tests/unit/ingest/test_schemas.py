@@ -154,5 +154,7 @@ def test_data_dictionary_lists_every_table_and_unverified_position() -> None:
             assert f"`{filename}:{field.name}`" in dictionary
     assert "Gate 3: CLOSED" in dictionary
     assert "website dictionary" in dictionary
-    assert "exact export positions still need explicit" in dictionary
-    assert "mapping acceptance before generic positional names" in dictionary
+    assert "guarded, defensible" in dictionary
+    assert "position mappings" in dictionary
+    assert "City of Chicago geographies" in dictionary
+    assert "Adult-denominator reconstruction and subgroup" in dictionary

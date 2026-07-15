@@ -49,6 +49,53 @@ def test_s4_dictionary_packet_treats_website_glossary_as_authoritative() -> None
     assert packet.analysis_authorized is False
 
 
+def test_s4_dictionary_packet_records_city_of_chicago_case_study_frame() -> None:
+    packet = build_s4_dictionary_packet(ROOT)
+
+    assert packet.source_scope["geographic_scope"] == "six-county Chicagoland"
+    assert packet.case_study_spatial_frame == {
+        "frame": "City of Chicago",
+        "primary_geography": "census tract",
+        "secondary_geography": "Chicago community area",
+        "rule": (
+            "Restrict case-study analytic shapefiles and mapped outputs to City of Chicago "
+            "geographies while preserving six-county source provenance."
+        ),
+    }
+
+
+def test_s4_dictionary_packet_records_defensible_position_mapping() -> None:
+    packet = build_s4_dictionary_packet(ROOT)
+
+    mappings = packet.position_mappings
+    assert mappings["geography"]["status"] == "accepted_for_case_study_mapping"
+    assert mappings["geography"]["positions"]["fact_tract_condition_stats.text"] == {
+        "position_02": "census_tract_geography_key"
+    }
+    assert mappings["time_period"]["positions"]["fact_tract_condition_stats.text"] == {
+        "position_03": "year"
+    }
+    assert mappings["phenotype"]["positions"]["fact_tract_condition_stats.text"] == {
+        "position_04": "condition"
+    }
+    assert mappings["numerator"]["positions"]["fact_tract_condition_stats.text"] == {
+        "position_05": "overall_diagnosed_condition_count",
+        "position_range_06_24": "subgroup_count_block_guarded",
+    }
+    assert mappings["denominator"]["positions"]["fact_tract_condition_stats.text"] == {
+        "position_25": "overall_denominator_candidate_guarded",
+        "position_range_26_44": "subgroup_denominator_block_guarded",
+    }
+    assert mappings["capture_rate"]["positions"]["dim_tract_reliability_crosswalk.text"] == {
+        "position_02": "capture_rate"
+    }
+    assert mappings["denominator"]["status"] == "methods_semantics_accepted_positions_guarded"
+    assert (
+        mappings["small_cell_suppression"]["status"] == "methods_semantics_accepted_display_guarded"
+    )
+    assert "standardized_mean_difference" not in mappings
+
+
 def test_s4_dictionary_packet_cli_writes_json(tmp_path: Path, monkeypatch) -> None:
     root = _copy_s4_fixture(tmp_path)
     monkeypatch.setenv(PROJECT_ROOT_ENV, str(root))
@@ -61,6 +108,10 @@ def test_s4_dictionary_packet_cli_writes_json(tmp_path: Path, monkeypatch) -> No
     assert result.exit_code == 0
     payload = json.loads(output.read_text(encoding="utf-8"))
     assert payload["status"] == "website_dictionary_authoritative"
+    assert payload["case_study_spatial_frame"]["frame"] == "City of Chicago"
+    assert payload["position_mappings"]["capture_rate"]["positions"][
+        "dim_tract_reliability_crosswalk.text"
+    ] == {"position_02": "capture_rate"}
     assert payload["candidate_mappings"]["small_cell_suppression"]["dictionary_support"] == "direct"
     assert json.loads(result.stdout)["output_path"].endswith(
         "docs/analysis/s4_methods_mapping.json"

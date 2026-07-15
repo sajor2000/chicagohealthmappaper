@@ -20,9 +20,10 @@ must never be relabeled as an observed ChicagoHealthMap measure.
 tables, figures, and manuscript claims are anchored to ChicagoHealthMap.com data.
 The ChicagoHealthMap website data glossary is accepted as authoritative S4
 methods evidence. External-source availability does not authorize analysis while
-Gate 3 positional mapping remains unresolved; the 549 positional meanings still
-require generated mapping acceptance before the first-party base can be made
-analysis-ready.
+Gate 3 and S4-S6 safeguards remain active; guarded S4 core position mappings
+exist for the Chicago case-study frame, but denominator reconstruction, subgroup
+labels, suppression handling, S5 case scoring, and S6 SAP approval are still
+required before the first-party base can be made analysis-ready.
 
 ## 2026-07-14 — Census adapters implemented; Gate 4 remains open
 
@@ -93,6 +94,26 @@ difference, and capture-rate metric definitions.
 narrows the remaining blocker to exact source-position mapping. It does not authorize
 confirmatory modeling, Results prose, the final analytic dataset, or the combined marimo
 case-study notebook before S4-S6 readiness is satisfied.
+
+## 2026-07-15 — S4 core mapping uses a City of Chicago case-study frame
+
+The investigator confirmed that the case studies are within Chicago and that the
+Chicago case-study frame may limit the shapefile. The repository now records the
+distinction directly in `docs/analysis/s4_methods_mapping.json`: the
+CAPriCORN/ChicagoHealthMap source universe remains six-county Chicagoland, while
+case-study analytic shapefiles and mapped outputs are restricted to City of Chicago
+geographies.
+
+The same S4 packet records guarded core position mappings for geography, year,
+condition, diagnosed-condition count, source-published measure, and capture rate.
+Adult-denominator reconstruction, subgroup count/rate blocks, and public
+fewer-than-10 suppression remain guarded and must be applied or audited in tested
+downstream code.
+
+**Decision: S4 has moved from dictionary-only acceptance to guarded core position
+mapping for the Chicago case-study frame.** This still does not authorize
+confirmatory modeling, Results prose, final analytic dataset construction, or the
+combined marimo case-study notebook before S5/S6 authority.
 
 Machine-readable decision: ignored local artifact
 `outputs/quality/gate_3_decision.json`, produced deterministically by

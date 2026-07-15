@@ -26,8 +26,8 @@ checks pass.
 | First-party checksums | Pass | `config/first_party_sources.yml`; `.superpowers/sdd/task-4-report.md`; `docs/solutions/2026-07-14-phase-1-first-party-preservation.md` | The preservation checkpoint recorded 21 configured exports, including 2 observed-empty exports, with matching source/snapshot hashes. The raw bytes are local and ignored. |
 | Archive-method extraction | Pass | `config/first_party_sources.yml`; `.superpowers/sdd/task-5-report.md`; `docs/analysis/methods_discrepancies.md` | Two website-method ZIP archives and 11 extracted members were preserved safely. Historical website methods remain provenance only and do not establish EHR semantics. |
 | Literature search completeness | Open | `docs/methods/literature_search_protocol.md`; `docs/methods/evidence_matrix.md`; `.superpowers/sdd/task-7-report.md` | Six PubMed query families yielded 1,178 unique PMIDs, but screening and investigator adjudication remain pending. |
-| Field/schema verification | Fail closed | `config/first_party_schemas.yml`; `docs/analysis/data_dictionary.md`; `docs/analysis/ehr_quality_summary.md` | First-party field positions are structurally cataloged only. Zero positions are semantically verified, so first-party analytic ingestion remains blocked. |
-| Denominator and suppression semantics | Fail closed | `docs/analysis/methods_discrepancies.md`; `docs/analysis/ehr_quality_summary.md`; `outputs/quality/gate_3_decision.json` when materialized | Adult denominator, healthcare-capture semantics, suppression, zero-vs-missing interpretation, reliability thresholds, and age-adjustment reconstructability remain unresolved. |
+| Field/schema verification | Guarded S4 mapping; fail closed for general ingestion | `config/first_party_schemas.yml`; `docs/analysis/data_dictionary.md`; `docs/analysis/s4_methods_mapping.json`; `docs/analysis/ehr_quality_summary.md` | The S4 packet now records guarded core mappings for geography, year, condition, diagnosed count, source-published measure, capture rate, and City of Chicago case-study frame. The general first-party schema remains unpromoted for broad analytic ingestion. |
+| Denominator and suppression semantics | Guarded | `docs/analysis/s4_methods_mapping.json`; `docs/analysis/methods_discrepancies.md`; `docs/analysis/ehr_quality_summary.md`; `outputs/quality/gate_3_decision.json` when materialized | The website glossary defines capture rate and fewer-than-10 suppression. Adult-denominator reconstruction, subgroup count/rate blocks, zero-vs-missing interpretation, and public suppression application remain guarded for tested downstream code. |
 | External registry completeness | Pass | `config/source_registry.yml`; `sources/public/_registry/acquisition_matrix.csv`; `docs/methods/data_sources.md` | The canonical registry contains exactly the 14 prespecified public source IDs and excludes unsupported police, 311, pharmacy, and WIC sources. |
 | API or approved bulk acquisition | Pass | `src/chicagohealthmap/sources/adapters/`; `sources/public/CHECKSUMS.sha256`; `sources/curated/metopio/CHECKSUMS.sha256`; `.superpowers/sdd/task-11-report.md` through `.superpowers/sdd/task-16-report.md` | Public sources use authoritative endpoints or documented official bulk fallbacks. Frozen snapshots are reused offline; no live download is required for rebuild. |
 | Licenses and citations | Pass | `outputs/provenance/data_source_inventory.csv`; `outputs/provenance/data_sources.csl.json`; `outputs/provenance/data_sources.bib`; `src/chicagohealthmap/provenance/citations.py` | The provenance build emits 16 source records: 14 public registry snapshots plus restricted extract and website-method records. Citations are disclosure-safe and reject protected paths. |
@@ -64,11 +64,11 @@ both Gate 2 and Gate 3.
 
 - Gate 2 remains open until investigator title/abstract screening, full-text
   extraction, comparator adjudication, and novelty review are complete.
-- Gate 3 remains closed for analysis-ready field use until the generated S4
-  mapping packet promotes exact first-party source positions for measure,
-  denominator, suppression, reliability, and age-adjustment semantics. The
-  ChicagoHealthMap website glossary is now accepted as authoritative S4 methods
-  evidence for the concept definitions.
+- Gate 3 remains closed for broad analysis-ready field use. The S4 mapping packet
+  now promotes guarded core positions for the Chicago case-study frame, but adult
+  denominator reconstruction, subgroup blocks, suppression application, S5 case
+  scoring, and S6 SAP authorization remain prerequisites for final analytic data
+  construction and confirmatory modeling.
 - Gate 4 passing is limited to public-source acquisition, normalization,
   citations, immutable provenance, and field lineage. It is not permission to use
   unresolved first-party fields analytically.

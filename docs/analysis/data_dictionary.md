@@ -10,17 +10,25 @@ measure definitions, geography, capture-rate, suppression, and standardized mean
 difference semantics. The generated S4 packet is
 `docs/analysis/s4_methods_mapping.json`.
 
-The remaining blocker is narrower: exact export positions still need explicit
-mapping acceptance before generic positional names can be promoted into
-analysis-ready field names. Observed values can establish file shape and support
-candidate mappings, but they should not silently convert a candidate position
-into a final analysis contract.
+The remaining blocker is narrower: the S4 packet now records guarded, defensible
+position mappings for core case-study fields (geography, year, condition,
+diagnosed-condition count, source-published measure, and capture rate). It also
+records the spatial frame explicitly: CAPriCORN/ChicagoHealthMap source
+provenance spans six-county Chicagoland, but case-study analytic shapefiles and
+mapped outputs are restricted to City of Chicago geographies.
+
+The schema catalog below intentionally remains generic until the downstream
+analytic-dataset builder applies those guarded mappings, denominator safeguards,
+and suppression rules in tested code. Observed values can establish file shape
+and support candidate mappings, but they should not silently convert every
+subgroup or denominator position into a final analysis contract.
 
 No primary key or foreign key is final-analysis verified yet. Nullability is
 conservatively true; unit is `source_text`. Suppression semantics are defined by
-the website dictionary, but the exact count/proportion positions that carry
-suppressed displays still require mapping acceptance. These declarations prevent
-a plausible positional interpretation from becoming an analysis contract.
+the website dictionary as fewer-than-10 display/output suppression; no dedicated
+raw suppression flag is mapped. Adult-denominator reconstruction and subgroup
+count/rate blocks remain guarded. These declarations prevent a plausible
+positional interpretation from becoming an overbroad analysis contract.
 
 ## Public normalized table contract
 
