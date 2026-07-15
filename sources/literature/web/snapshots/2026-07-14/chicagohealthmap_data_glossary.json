@@ -1,0 +1,30 @@
+{
+  "access_date": "2026-07-14",
+  "authority": "official first-party methods source",
+  "source_id": "chicagohealthmap_data_glossary",
+  "title": "Data Methods & Resources - Chicago Health Map",
+  "tool": "Tavily MCP",
+  "url": "https://chicagohealthmap.com/data-glossary",
+  "verified_facts": [
+    {
+      "concept": "capture_rate",
+      "fact": "Capture rate is the proportion of a census tract's adult population seen at participating health systems in a given year and is the primary data coverage measure for reliability tier assignment."
+    },
+    {
+      "concept": "geography",
+      "fact": "Census tract is the primary geographic unit used in Chicago Health Map."
+    },
+    {
+      "concept": "small_cell_suppression",
+      "fact": "Counts fewer than 10 people are hidden for privacy; suppressed values display as N/A or <10, not zero."
+    },
+    {
+      "concept": "standardized_mean_difference",
+      "fact": "An absolute standardized mean difference of 0.1 or greater flags meaningful demographic imbalance and is computed separately for age, sex, and race/ethnicity."
+    },
+    {
+      "concept": "capture_rate_metric",
+      "fact": "Capture Rate is health-system patients divided by ACS census tract adult population; tracts with fewer than 30 health-system patients are excluded from analysis."
+    }
+  ]
+}

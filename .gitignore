@@ -2,11 +2,17 @@
 /*.text
 *.zip
 sources/**/original/
+sources/**/requests/
+sources/**/extracted/
+sources/**/checksums.sha256
+sources/**/manifest.json
+sources/**/snapshots/
 
 # Derived and potentially disclosure-sensitive data.
 data/interim/
 data/processed/
 outputs/
+outputs/manuscript/control/
 
 # Local environments and caches.
 .venv/
@@ -14,6 +20,7 @@ outputs/
 .python-version
 __pycache__/
 *.py[cod]
+*.egg-info/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/

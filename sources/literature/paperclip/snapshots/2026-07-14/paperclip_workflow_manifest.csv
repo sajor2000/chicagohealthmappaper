@@ -1,0 +1,46 @@
+theme,theme_query,search_id,map_id,candidate_rank,candidate_pmcid,map_status,access_date,repository,branch
+multisystem EHR surveillance,multisystem electronic health record public health surveillance clinical data network,s_6343ea9a,m_8ac31e81,1,PMC11262136,success,2026-07-14,chicagohealthmap-evidence,main
+multisystem EHR surveillance,multisystem electronic health record public health surveillance clinical data network,s_6343ea9a,m_8ac31e81,2,PMC3615793,success,2026-07-14,chicagohealthmap-evidence,main
+multisystem EHR surveillance,multisystem electronic health record public health surveillance clinical data network,s_6343ea9a,m_8ac31e81,3,PMC12396774,success,2026-07-14,chicagohealthmap-evidence,main
+multisystem EHR surveillance,multisystem electronic health record public health surveillance clinical data network,s_6343ea9a,m_8ac31e81,4,PMC12929658,success,2026-07-14,chicagohealthmap-evidence,main
+multisystem EHR surveillance,multisystem electronic health record public health surveillance clinical data network,s_6343ea9a,m_8ac31e81,5,PMC11210632,timeout,2026-07-14,chicagohealthmap-evidence,main
+small-area EHR measurement,small-area neighborhood electronic health record disease measurement mapping,s_06eacba5,m_4f4856b5,1,PMC12414314,success,2026-07-14,chicagohealthmap-evidence,main
+small-area EHR measurement,small-area neighborhood electronic health record disease measurement mapping,s_06eacba5,m_4f4856b5,2,PMC4963128,success,2026-07-14,chicagohealthmap-evidence,main
+small-area EHR measurement,small-area neighborhood electronic health record disease measurement mapping,s_06eacba5,m_4f4856b5,3,PMC11329477,success,2026-07-14,chicagohealthmap-evidence,main
+small-area EHR measurement,small-area neighborhood electronic health record disease measurement mapping,s_06eacba5,m_4f4856b5,4,PMC5647508,success,2026-07-14,chicagohealthmap-evidence,main
+small-area EHR measurement,small-area neighborhood electronic health record disease measurement mapping,s_06eacba5,m_4f4856b5,5,PMC11129286,success,2026-07-14,chicagohealthmap-evidence,main
+denominator and healthcare-capture bias,electronic health record denominator healthcare capture selection bias representativeness,s_35a3b8cb,m_2e480cba,1,PMC11046491,success,2026-07-14,chicagohealthmap-evidence,main
+denominator and healthcare-capture bias,electronic health record denominator healthcare capture selection bias representativeness,s_35a3b8cb,m_2e480cba,2,PMC5994954,success,2026-07-14,chicagohealthmap-evidence,main
+denominator and healthcare-capture bias,electronic health record denominator healthcare capture selection bias representativeness,s_35a3b8cb,m_2e480cba,3,PMC11429345,success,2026-07-14,chicagohealthmap-evidence,main
+denominator and healthcare-capture bias,electronic health record denominator healthcare capture selection bias representativeness,s_35a3b8cb,m_2e480cba,4,PMC5013936,success,2026-07-14,chicagohealthmap-evidence,main
+denominator and healthcare-capture bias,electronic health record denominator healthcare capture selection bias representativeness,s_35a3b8cb,m_2e480cba,5,PMC11247915,success,2026-07-14,chicagohealthmap-evidence,main
+hypertension and diabetes comparisons,neighborhood hypertension diabetes electronic health record survey comparison,s_a2015688,m_d85718ba,1,PMC10973965,success,2026-07-14,chicagohealthmap-evidence,main
+hypertension and diabetes comparisons,neighborhood hypertension diabetes electronic health record survey comparison,s_a2015688,m_d85718ba,2,PMC11344236,success,2026-07-14,chicagohealthmap-evidence,main
+hypertension and diabetes comparisons,neighborhood hypertension diabetes electronic health record survey comparison,s_a2015688,m_d85718ba,3,PMC4963128,success,2026-07-14,chicagohealthmap-evidence,main
+hypertension and diabetes comparisons,neighborhood hypertension diabetes electronic health record survey comparison,s_a2015688,m_d85718ba,4,PMC12281378,success,2026-07-14,chicagohealthmap-evidence,main
+hypertension and diabetes comparisons,neighborhood hypertension diabetes electronic health record survey comparison,s_a2015688,m_d85718ba,5,PMC6656692,success,2026-07-14,chicagohealthmap-evidence,main
+COPD comparisons,COPD mortality spatial small-area geographic comparison,s_1ac839f3,m_98c88a8a,1,PMC11031409,success,2026-07-14,chicagohealthmap-evidence,main
+COPD comparisons,COPD mortality spatial small-area geographic comparison,s_1ac839f3,m_98c88a8a,2,PMC5118221,success,2026-07-14,chicagohealthmap-evidence,main
+COPD comparisons,COPD mortality spatial small-area geographic comparison,s_1ac839f3,m_98c88a8a,3,PMC11328511,success,2026-07-14,chicagohealthmap-evidence,main
+COPD comparisons,COPD mortality spatial small-area geographic comparison,s_1ac839f3,m_98c88a8a,4,PMC3119107,success,2026-07-14,chicagohealthmap-evidence,main
+COPD comparisons,COPD mortality spatial small-area geographic comparison,s_1ac839f3,m_98c88a8a,5,PMC12593724,success,2026-07-14,chicagohealthmap-evidence,main
+ecological and spatial health analysis,ecological spatial health analysis limitations modifiable areal unit,s_9c0b79fb,m_94cff116,1,PMC12714233,success,2026-07-14,chicagohealthmap-evidence,main
+ecological and spatial health analysis,ecological spatial health analysis limitations modifiable areal unit,s_9c0b79fb,m_94cff116,2,PMC10894218,timeout,2026-07-14,chicagohealthmap-evidence,main
+ecological and spatial health analysis,ecological spatial health analysis limitations modifiable areal unit,s_9c0b79fb,m_94cff116,3,PMC6437958,success,2026-07-14,chicagohealthmap-evidence,main
+ecological and spatial health analysis,ecological spatial health analysis limitations modifiable areal unit,s_9c0b79fb,m_94cff116,4,PMC7151983,success,2026-07-14,chicagohealthmap-evidence,main
+ecological and spatial health analysis,ecological spatial health analysis limitations modifiable areal unit,s_9c0b79fb,m_94cff116,5,PMC12148736,success,2026-07-14,chicagohealthmap-evidence,main
+life-expectancy inequities,Chicago neighborhood life expectancy inequities mortality,s_fd7d8be5,m_16755626,1,PMC12130589,success,2026-07-14,chicagohealthmap-evidence,main
+life-expectancy inequities,Chicago neighborhood life expectancy inequities mortality,s_fd7d8be5,m_16755626,2,PMC13093907,success,2026-07-14,chicagohealthmap-evidence,main
+life-expectancy inequities,Chicago neighborhood life expectancy inequities mortality,s_fd7d8be5,m_16755626,3,PMC12217712,success,2026-07-14,chicagohealthmap-evidence,main
+life-expectancy inequities,Chicago neighborhood life expectancy inequities mortality,s_fd7d8be5,m_16755626,4,PMC7678719,success,2026-07-14,chicagohealthmap-evidence,main
+life-expectancy inequities,Chicago neighborhood life expectancy inequities mortality,s_fd7d8be5,m_16755626,5,PMC10869827,success,2026-07-14,chicagohealthmap-evidence,main
+prespecification missingness and observational estimands,observational study prespecification missing data estimand statistical analysis plan,s_292eaf6a,m_5dc1af31,1,PMC12647389,success,2026-07-14,chicagohealthmap-evidence,main
+prespecification missingness and observational estimands,observational study prespecification missing data estimand statistical analysis plan,s_292eaf6a,m_5dc1af31,2,PMC6902479,timeout,2026-07-14,chicagohealthmap-evidence,main
+prespecification missingness and observational estimands,observational study prespecification missing data estimand statistical analysis plan,s_292eaf6a,m_5dc1af31,3,PMC10853363,success,2026-07-14,chicagohealthmap-evidence,main
+prespecification missingness and observational estimands,observational study prespecification missing data estimand statistical analysis plan,s_292eaf6a,m_5dc1af31,4,PMC8724703,success,2026-07-14,chicagohealthmap-evidence,main
+prespecification missingness and observational estimands,observational study prespecification missing data estimand statistical analysis plan,s_292eaf6a,m_5dc1af31,5,PMC12459141,timeout,2026-07-14,chicagohealthmap-evidence,main
+FQHC/CBO planning demonstrations,federally qualified health center community organization geospatial resource planning,s_91ef3cc2,m_d7afe153,1,PMC11273575,success,2026-07-14,chicagohealthmap-evidence,main
+FQHC/CBO planning demonstrations,federally qualified health center community organization geospatial resource planning,s_91ef3cc2,m_d7afe153,2,PMC8942056,success,2026-07-14,chicagohealthmap-evidence,main
+FQHC/CBO planning demonstrations,federally qualified health center community organization geospatial resource planning,s_91ef3cc2,m_d7afe153,3,PMC11574694,success,2026-07-14,chicagohealthmap-evidence,main
+FQHC/CBO planning demonstrations,federally qualified health center community organization geospatial resource planning,s_91ef3cc2,m_d7afe153,4,PMC9716186,success,2026-07-14,chicagohealthmap-evidence,main
+FQHC/CBO planning demonstrations,federally qualified health center community organization geospatial resource planning,s_91ef3cc2,m_d7afe153,5,PMC11581540,success,2026-07-14,chicagohealthmap-evidence,main
