@@ -7,8 +7,10 @@ from chicagohealthmap.analysis.case_studies import (
     CaseStudyAnalysisError,
     build_primary_community_frame,
     build_tract_concordance_frame,
+    classify_discordance,
     summarize_concordance,
     summarize_dataset_shape,
+    summarize_resource_quality,
     validate_analytic_dataset,
 )
 
@@ -325,3 +327,158 @@ def test_summarize_dataset_shape_is_human_readable() -> None:
     assert {"geography_type", "condition_id", "rows", "geographies", "years"}.issubset(
         summary.columns
     )
+
+
+def test_summarize_resource_quality_preserves_zero_and_uses_explicit_denominators() -> None:
+    dataset = pd.DataFrame(
+        {
+            "geography_type": ["census_tract"] * 4,
+            "condition_id": ["copd"] * 4,
+            "geography_id": ["a", "a", "b", "b"],
+            "time_period": ["2022", "2023", "2022", "2023"],
+            "numerator": [0.0, 5.0, None, 20.0],
+            "denominator": [0.0, 100.0, None, 300.0],
+            "published_measure_value": [0.0, 0.05, None, 0.20],
+            "published_measure_unit": ["source_percent_or_rate"] * 4,
+            "capture_rate": [0.0, 0.5, None, 1.0],
+            "suppression_flag": [False, True, False, False],
+            "reliability_flag": ["pass", "pass", "reliability_missing", "fail"],
+        }
+    )
+
+    row = summarize_resource_quality(dataset).iloc[0]
+
+    assert row["rows"] == 4
+    assert row["geographies"] == 2
+    assert row["years"] == 2
+    assert row["denominator_median"] == pytest.approx(100.0)
+    assert row["denominator_iqr"] == pytest.approx(150.0)
+    assert row["disease_measure_median_percentage_points"] == pytest.approx(5.0)
+    assert row["disease_measure_iqr_percentage_points"] == pytest.approx(10.0)
+    assert row["capture_median"] == pytest.approx(0.5)
+    assert row["capture_iqr"] == pytest.approx(0.5)
+    assert row["capture_missing_rows"] == 1
+    assert row["capture_missing_percentage"] == pytest.approx(25.0)
+    assert row["missing_rows"] == 1
+    assert row["missing_percentage"] == pytest.approx(25.0)
+    assert row["suppressed_rows"] == 1
+    assert row["suppression_percentage"] == pytest.approx(25.0)
+    assert row["disease_value_missing_rows"] == 1
+    assert row["disease_value_missing_percentage"] == pytest.approx(25.0)
+    assert row["reliability_qualified_rows"] == 1
+    assert row["reliability_qualified_percentage"] == pytest.approx(25.0)
+    assert row["percentage_denominator_rows"] == 4
+    assert row["missing_percentage_denominator_rows"] == 4
+    assert row["suppression_percentage_denominator_rows"] == 4
+    assert row["disease_value_missing_percentage_denominator_rows"] == 4
+    assert row["reliability_qualified_percentage_denominator_rows"] == 4
+
+
+def _discordance_frame() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "condition_id": ["copd"] * 9,
+            "geography_id": [f"g{index}" for index in range(9)],
+            "ehr_percent_mean_2022_2024": list(range(9)),
+            "public_comparator_estimate": [0, 1, 2, 8, 4, 5, 6, 3, 7],
+        }
+    )
+
+
+def test_classify_discordance_assigns_all_frozen_categories_at_boundaries() -> None:
+    classified = classify_discordance(_discordance_frame()).set_index("geography_id")
+
+    assert classified.loc["g6", "discordance_category"] == "concordant_high"
+    assert classified.loc["g2", "discordance_category"] == "concordant_low"
+    assert classified.loc["g7", "discordance_category"] == "ehr_high_public_not_high"
+    assert classified.loc["g3", "discordance_category"] == "public_high_ehr_not_high"
+    assert classified.loc["g5", "discordance_category"] == "intermediate"
+    assert classified.loc["g6", "ehr_high_cutpoint"] == pytest.approx(6.0)
+    assert classified.loc["g2", "ehr_low_cutpoint"] == pytest.approx(2.0)
+    assert classified.loc["g5", "public_mid_cutpoint"] == pytest.approx(4.0)
+
+
+def test_classify_discordance_tertile_thresholds_are_deterministic() -> None:
+    classified = classify_discordance(_discordance_frame(), bins="tertile").set_index(
+        "geography_id"
+    )
+
+    assert classified.loc["g5", "ehr_high_cutpoint"] == pytest.approx(16 / 3)
+    assert classified.loc["g5", "ehr_low_cutpoint"] == pytest.approx(8 / 3)
+    assert classified.loc["g5", "ehr_mid_cutpoint"] == pytest.approx(4.0)
+    assert classified.loc["g7", "discordance_category"] == "ehr_high_public_not_high"
+
+
+@pytest.mark.parametrize("bins", ["decile", "quartiles"])
+def test_classify_discordance_rejects_unsupported_bins(bins: str) -> None:
+    with pytest.raises(CaseStudyAnalysisError, match="unsupported discordance bins"):
+        classify_discordance(_discordance_frame(), bins=bins)  # type: ignore[arg-type]
+
+
+def test_classify_discordance_fails_closed_for_degenerate_ties() -> None:
+    frame = _discordance_frame()
+    frame["ehr_percent_mean_2022_2024"] = 1.0
+
+    with pytest.raises(CaseStudyAnalysisError, match="degenerate"):
+        classify_discordance(frame)
+
+
+def test_summarize_concordance_reports_known_quadratic_weighted_kappa() -> None:
+    frame = pd.DataFrame(
+        {
+            "condition_id": ["copd"] * 8,
+            "geography_id": [f"g{index}" for index in range(8)],
+            "ehr_percent_mean_2022_2024": list(range(8)),
+            "public_comparator_estimate": list(range(8)),
+        }
+    )
+    frame["signed_difference"] = 0.0
+    frame["absolute_difference"] = 0.0
+
+    row = summarize_concordance(frame).iloc[0]
+
+    assert row["weighted_kappa_quadratic"] == pytest.approx(1.0)
+    assert row["ehr_q25"] == pytest.approx(1.75)
+    assert row["ehr_q50"] == pytest.approx(3.5)
+    assert row["ehr_q75"] == pytest.approx(5.25)
+    assert row["concordant_high_count"] == 2
+    assert row["concordant_low_count"] == 2
+    assert row["spearman_priority"] == "primary"
+    assert row["pearson_priority"] == "supportive"
+    assert row["condition_priority"] == 3
+    assert row["comparator_interpretation"] == "neither_measure_is_a_gold_standard"
+
+
+def test_summarize_concordance_bh_adjusts_each_metric_within_comparator_family() -> None:
+    frame = pd.concat(
+        [
+            pd.DataFrame(
+                {
+                    "condition_id": condition,
+                    "geography_id": [f"{condition}-{index}" for index in range(5)],
+                    "ehr_percent_mean_2022_2024": [1, 2, 3, 4, 5],
+                    "public_comparator_estimate": public,
+                }
+            )
+            for condition, public in [
+                ("copd", [1, 2, 3, 4, 5]),
+                ("diabetes", [1, 2, 4, 3, 5]),
+                ("hypertension", [5, 1, 4, 2, 3]),
+            ]
+        ],
+        ignore_index=True,
+    )
+    frame["signed_difference"] = (
+        frame["ehr_percent_mean_2022_2024"] - frame["public_comparator_estimate"]
+    )
+    frame["absolute_difference"] = frame["signed_difference"].abs()
+
+    summary = summarize_concordance(frame).set_index("condition_id")
+
+    assert summary.loc["copd", "spearman_p"] == pytest.approx(1.4042654220543672e-24)
+    assert summary.loc["diabetes", "spearman_p"] == pytest.approx(0.03738607346849874)
+    assert summary.loc["hypertension", "spearman_p"] == pytest.approx(0.6238376647810728)
+    assert summary.loc["copd", "spearman_p_bh"] == pytest.approx(4.2127962661631015e-24)
+    assert summary.loc["diabetes", "spearman_p_bh"] == pytest.approx(0.05607911020274811)
+    assert summary.loc["hypertension", "spearman_p_bh"] == pytest.approx(0.6238376647810728)
+    assert summary.loc["copd", "pearson_p_bh"] <= summary.loc["copd", "pearson_p"] * 3

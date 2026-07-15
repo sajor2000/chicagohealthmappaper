@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Literal
 
+import numpy as np
 import pandas as pd  # type: ignore[import-untyped]
 from scipy import stats  # type: ignore[import-untyped]
 
@@ -16,24 +17,11 @@ DIABETES_COMPONENTS = {
     "diabetes_with_complication",
     "diabetes_without_complication",
 }
+CONDITION_PRIORITY = {"hypertension": 1, "diabetes": 2, "copd": 3}
 
 
 class CaseStudyAnalysisError(ValueError):
     """Raised when a frozen analytic dataset cannot support the notebook."""
-
-
-@dataclass(frozen=True, slots=True)
-class CorrelationResult:
-    """A compact concordance summary for one condition."""
-
-    condition_id: str
-    rows: int
-    spearman_r: float | None
-    spearman_p: float | None
-    pearson_r: float | None
-    pearson_p: float | None
-    median_signed_difference: float | None
-    median_absolute_difference: float | None
 
 
 def load_analytic_dataset(path: Path) -> pd.DataFrame:
@@ -322,35 +310,296 @@ def _combined_diabetes_tract_years(diabetes: pd.DataFrame) -> pd.DataFrame:
     return combined
 
 
-def summarize_concordance(frame: pd.DataFrame) -> pd.DataFrame:
-    """Summarize tract EHR-vs-PLACES concordance by source condition."""
+def summarize_resource_quality(dataset: pd.DataFrame) -> pd.DataFrame:
+    """Summarize resource quality by geography type and condition."""
 
-    records: list[CorrelationResult] = []
-    for condition_id, group in frame.groupby("condition_id", sort=True):
-        group = group.dropna(subset=["ehr_percent_mean_2022_2024", "public_comparator_estimate"])
+    required = {
+        "geography_type",
+        "condition_id",
+        "geography_id",
+        "time_period",
+        "numerator",
+        "denominator",
+        "published_measure_value",
+        "published_measure_unit",
+        "capture_rate",
+        "suppression_flag",
+        "reliability_flag",
+    }
+    _require_columns(dataset, required, "resource quality dataset")
+    units = set(dataset["published_measure_unit"].dropna().astype(str).unique())
+    if dataset["published_measure_unit"].isna().any() or units != {"source_percent_or_rate"}:
+        raise CaseStudyAnalysisError(
+            f"resource quality has unsupported measure units: {sorted(units)}"
+        )
+
+    working = dataset.copy()
+    working["disease_measure_percentage_points"] = 100 * pd.to_numeric(
+        working["published_measure_value"], errors="coerce"
+    )
+    working["missing_state"] = working[["numerator", "denominator"]].isna().any(axis=1)
+    working["disease_value_missing"] = working["published_measure_value"].isna()
+    reliability_available = working["reliability_flag"].isin(["pass", "reliability_available"])
+    working["reliability_qualified"] = (
+        reliability_available
+        & ~working["suppression_flag"].fillna(True).astype(bool)
+        & ~working["missing_state"]
+        & ~working["disease_value_missing"]
+    )
+
+    records: list[dict[str, object]] = []
+    group_columns = ["geography_type", "condition_id"]
+    for keys, group in working.groupby(group_columns, dropna=False, sort=True, observed=False):
+        rows = int(len(group))
+        denominator = pd.to_numeric(group["denominator"], errors="coerce")
+        measure = pd.to_numeric(group["disease_measure_percentage_points"], errors="coerce")
+        capture = pd.to_numeric(group["capture_rate"], errors="coerce")
+        capture_missing_rows = int(capture.isna().sum())
+        missing_rows = int(group["missing_state"].sum())
+        suppressed_rows = int(group["suppression_flag"].fillna(False).astype(bool).sum())
+        disease_missing_rows = int(group["disease_value_missing"].sum())
+        reliability_rows = int(group["reliability_qualified"].sum())
+        records.append(
+            {
+                "geography_type": keys[0],
+                "condition_id": keys[1],
+                "rows": rows,
+                "geographies": int(group["geography_id"].nunique(dropna=True)),
+                "years": int(group["time_period"].nunique(dropna=True)),
+                "denominator_median": float(denominator.median()),
+                "denominator_iqr": _iqr(denominator),
+                "disease_measure_median_percentage_points": float(measure.median()),
+                "disease_measure_iqr_percentage_points": _iqr(measure),
+                "capture_median": float(capture.median()),
+                "capture_iqr": _iqr(capture),
+                "capture_missing_rows": capture_missing_rows,
+                "capture_missing_percentage": _percentage(capture_missing_rows, rows),
+                "missing_rows": missing_rows,
+                "missing_percentage": _percentage(missing_rows, rows),
+                "suppressed_rows": suppressed_rows,
+                "suppression_percentage": _percentage(suppressed_rows, rows),
+                "disease_value_missing_rows": disease_missing_rows,
+                "disease_value_missing_percentage": _percentage(disease_missing_rows, rows),
+                "reliability_qualified_rows": reliability_rows,
+                "reliability_qualified_percentage": _percentage(reliability_rows, rows),
+                "percentage_denominator_rows": rows,
+                "missing_percentage_denominator_rows": rows,
+                "suppression_percentage_denominator_rows": rows,
+                "disease_value_missing_percentage_denominator_rows": rows,
+                "reliability_qualified_percentage_denominator_rows": rows,
+            }
+        )
+    return pd.DataFrame.from_records(records).sort_values(group_columns, kind="mergesort")
+
+
+def classify_discordance(
+    frame: pd.DataFrame, bins: Literal["quartile", "tertile"] = "quartile"
+) -> pd.DataFrame:
+    """Classify pairwise-complete geography pairs using common-set cut points."""
+
+    if bins not in {"quartile", "tertile"}:
+        raise CaseStudyAnalysisError(f"unsupported discordance bins: {bins}")
+    required = {"condition_id", "ehr_percent_mean_2022_2024", "public_comparator_estimate"}
+    _require_columns(frame, required, "concordance frame")
+    if frame.empty:
+        raise CaseStudyAnalysisError("concordance frame has no rows")
+
+    quantiles = (0.25, 0.5, 0.75) if bins == "quartile" else (1 / 3, 0.5, 2 / 3)
+    classified_groups: list[pd.DataFrame] = []
+    for condition_id, original in frame.groupby("condition_id", sort=True, dropna=False):
+        group = original.dropna(
+            subset=["ehr_percent_mean_2022_2024", "public_comparator_estimate"]
+        ).copy()
+        if group.empty:
+            raise CaseStudyAnalysisError(
+                f"condition {condition_id!s} has no pairwise-complete common set"
+            )
+        ehr_cuts = _cut_points(group["ehr_percent_mean_2022_2024"], quantiles, condition_id)
+        public_cuts = _cut_points(group["public_comparator_estimate"], quantiles, condition_id)
+        ehr_low, ehr_mid, ehr_high = ehr_cuts
+        public_low, public_mid, public_high = public_cuts
+
+        ehr = group["ehr_percent_mean_2022_2024"].astype(float)
+        public = group["public_comparator_estimate"].astype(float)
+        conditions = [
+            ehr.ge(ehr_high) & public.ge(public_high),
+            ehr.le(ehr_low) & public.le(public_low),
+            ehr.ge(ehr_high) & public.lt(public_mid),
+            public.ge(public_high) & ehr.lt(ehr_mid),
+        ]
+        labels = [
+            "concordant_high",
+            "concordant_low",
+            "ehr_high_public_not_high",
+            "public_high_ehr_not_high",
+        ]
+        group["discordance_category"] = np.select(conditions, labels, default="intermediate")
+        group["discordance_bins"] = bins
+        for prefix, cuts in [("ehr", ehr_cuts), ("public", public_cuts)]:
+            group[f"{prefix}_low_cutpoint"] = cuts[0]
+            group[f"{prefix}_mid_cutpoint"] = cuts[1]
+            group[f"{prefix}_high_cutpoint"] = cuts[2]
+        classified_groups.append(group)
+    return pd.concat(classified_groups).sort_index(kind="mergesort")
+
+
+def summarize_concordance(frame: pd.DataFrame) -> pd.DataFrame:
+    """Summarize EHR/public concordance without designating either measure as truth."""
+
+    required = {"condition_id", "ehr_percent_mean_2022_2024", "public_comparator_estimate"}
+    _require_columns(frame, required, "concordance frame")
+    records: list[dict[str, object]] = []
+    category_names = [
+        "concordant_high",
+        "concordant_low",
+        "ehr_high_public_not_high",
+        "public_high_ehr_not_high",
+        "intermediate",
+    ]
+    for condition_id, original in frame.groupby("condition_id", sort=True, dropna=False):
+        group = original.dropna(
+            subset=["ehr_percent_mean_2022_2024", "public_comparator_estimate"]
+        ).copy()
         x = group["ehr_percent_mean_2022_2024"].astype(float)
         y = group["public_comparator_estimate"].astype(float)
-        spearman_r: float | None
-        spearman_p: float | None
-        pearson_r: float | None
-        pearson_p: float | None
+        spearman_r = spearman_p = pearson_r = pearson_p = None
         if len(group) >= 3 and x.nunique() > 1 and y.nunique() > 1:
             spearman = stats.spearmanr(x, y)
             pearson = stats.pearsonr(x, y)
             spearman_r, spearman_p = float(spearman.statistic), float(spearman.pvalue)
             pearson_r, pearson_p = float(pearson.statistic), float(pearson.pvalue)
-        else:
-            spearman_r = spearman_p = pearson_r = pearson_p = None
-        records.append(
-            CorrelationResult(
-                condition_id=str(condition_id),
-                rows=int(len(group)),
-                spearman_r=spearman_r,
-                spearman_p=spearman_p,
-                pearson_r=pearson_r,
-                pearson_p=pearson_p,
-                median_signed_difference=float(group["signed_difference"].median()),
-                median_absolute_difference=float(group["absolute_difference"].median()),
+
+        record: dict[str, object] = {
+            "condition_id": str(condition_id),
+            "condition_priority": CONDITION_PRIORITY.get(str(condition_id), 999),
+            "rows": int(len(group)),
+            "spearman_r": spearman_r,
+            "spearman_p": spearman_p,
+            "pearson_r": pearson_r,
+            "pearson_p": pearson_p,
+            "median_signed_difference": float((x - y).median()) if len(group) else None,
+            "median_absolute_difference": float((x - y).abs().median()) if len(group) else None,
+            "spearman_priority": "primary",
+            "pearson_priority": "supportive",
+            "weighted_kappa_priority": "supportive",
+            "comparator_family": "tract_ehr_public_comparators",
+            "comparator_interpretation": "neither_measure_is_a_gold_standard",
+        }
+        try:
+            classified = classify_discordance(group, bins="quartile")
+        except CaseStudyAnalysisError as error:
+            if "degenerate" not in str(error):
+                raise
+            record.update(
+                {
+                    "ehr_q25": None,
+                    "ehr_q50": None,
+                    "ehr_q75": None,
+                    "public_q25": None,
+                    "public_q50": None,
+                    "public_q75": None,
+                    "weighted_kappa_quadratic": None,
+                    "categorization_status": "withheld_degenerate_cutpoints",
+                }
             )
+            record.update({f"{category}_count": 0 for category in category_names})
+        else:
+            first = classified.iloc[0]
+            ehr_cuts = (
+                float(first["ehr_low_cutpoint"]),
+                float(first["ehr_mid_cutpoint"]),
+                float(first["ehr_high_cutpoint"]),
+            )
+            public_cuts = (
+                float(first["public_low_cutpoint"]),
+                float(first["public_mid_cutpoint"]),
+                float(first["public_high_cutpoint"]),
+            )
+            ehr_quartile = _rank_bins(x, ehr_cuts)
+            public_quartile = _rank_bins(y, public_cuts)
+            counts = classified["discordance_category"].value_counts()
+            record.update(
+                {
+                    "ehr_q25": ehr_cuts[0],
+                    "ehr_q50": ehr_cuts[1],
+                    "ehr_q75": ehr_cuts[2],
+                    "public_q25": public_cuts[0],
+                    "public_q50": public_cuts[1],
+                    "public_q75": public_cuts[2],
+                    "weighted_kappa_quadratic": _quadratic_weighted_kappa(
+                        ehr_quartile, public_quartile
+                    ),
+                    "categorization_status": "available",
+                }
+            )
+            record.update(
+                {f"{category}_count": int(counts.get(category, 0)) for category in category_names}
+            )
+        records.append(record)
+
+    summary = pd.DataFrame.from_records(records)
+    summary["spearman_p_bh"] = _benjamini_hochberg(summary["spearman_p"])
+    summary["pearson_p_bh"] = _benjamini_hochberg(summary["pearson_p"])
+    return summary.sort_values(["condition_priority", "condition_id"], kind="mergesort")
+
+
+def _require_columns(frame: pd.DataFrame, required: set[str], label: str) -> None:
+    missing = sorted(required - set(frame.columns))
+    if missing:
+        raise CaseStudyAnalysisError(f"{label} is missing columns: {missing}")
+
+
+def _iqr(values: pd.Series) -> float:
+    return float(values.quantile(0.75) - values.quantile(0.25))
+
+
+def _percentage(numerator: int, denominator: int) -> float:
+    return 100.0 * numerator / denominator if denominator else 0.0
+
+
+def _cut_points(
+    values: pd.Series, quantiles: tuple[float, float, float], condition_id: object
+) -> tuple[float, float, float]:
+    numeric = values.astype(float)
+    cuts = (
+        float(numeric.quantile(quantiles[0])),
+        float(numeric.quantile(quantiles[1])),
+        float(numeric.quantile(quantiles[2])),
+    )
+    if not cuts[0] < cuts[1] < cuts[2]:
+        raise CaseStudyAnalysisError(
+            f"condition {condition_id!s} has degenerate discordance cut points: {cuts}"
         )
-    return pd.DataFrame([asdict(record) for record in records])
+    return cuts
+
+
+def _rank_bins(values: pd.Series, cuts: tuple[float, float, float]) -> np.ndarray:
+    low, mid, high = cuts
+    return np.select(
+        [values.le(low), values.lt(mid), values.lt(high)], [0, 1, 2], default=3
+    ).astype(int)
+
+
+def _quadratic_weighted_kappa(first: np.ndarray, second: np.ndarray) -> float | None:
+    observed = np.zeros((4, 4), dtype=float)
+    for first_rank, second_rank in zip(first, second, strict=True):
+        observed[first_rank, second_rank] += 1
+    expected = np.outer(observed.sum(axis=1), observed.sum(axis=0)) / observed.sum()
+    weights = np.fromfunction(lambda row, column: ((row - column) / 3) ** 2, (4, 4))
+    expected_disagreement = float((weights * expected).sum())
+    if expected_disagreement == 0:
+        return None
+    return float(1 - (weights * observed).sum() / expected_disagreement)
+
+
+def _benjamini_hochberg(values: pd.Series) -> pd.Series:
+    numeric = pd.to_numeric(values, errors="coerce")
+    valid = numeric.dropna().sort_values(kind="mergesort")
+    adjusted = pd.Series(np.nan, index=values.index, dtype=float)
+    if valid.empty:
+        return adjusted
+    count = len(valid)
+    raw_adjusted = valid.to_numpy() * count / np.arange(1, count + 1)
+    monotone = np.minimum.accumulate(raw_adjusted[::-1])[::-1]
+    adjusted.loc[valid.index] = np.minimum(monotone, 1.0)
+    return adjusted
