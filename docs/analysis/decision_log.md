@@ -137,9 +137,11 @@ reconciled scores, disagreement disposition, and a signed S5 portfolio decision.
 
 The repository now records `docs/analysis/s5_blinded_scoring_artifacts.json`.
 It contains two blinded scorer worksheet templates, each with candidate-domain
-rows for the cardiometabolic bundle and respiratory COPD candidate. All score,
-rationale, evidence-reference, hard-gate, and reconciliation fields are blank or
-pending. Each row explicitly records that outcome information was not used.
+rows for the cardiometabolic bundle and respiratory COPD candidate. Scoring rows
+now prefill allowed outcome-blinded evidence references to S4/source/literature
+artifacts so scorers do not need outcome data to find the admissible inputs. All
+score, rationale, hard-gate, and reconciliation fields remain blank or pending.
+Each row explicitly records that outcome information was not used.
 
 The same artifact records the reconciliation shell and the exact
 `outputs/governance/case_selection.json` approval-record format expected by

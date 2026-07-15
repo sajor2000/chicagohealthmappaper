@@ -147,6 +147,50 @@ class S5ScoringArtifactsPacket:
         return asdict(self)
 
 
+_DOMAIN_EVIDENCE_REFERENCES: dict[str, tuple[str, ...]] = {
+    "Community-area usability": (
+        "docs/analysis/s4_methods_mapping.json",
+        "outputs/provenance/variable_lineage.csv",
+        "docs/analysis/data_dictionary.md",
+    ),
+    "Tract usability/precision": (
+        "docs/analysis/s4_methods_mapping.json",
+        "docs/analysis/methods_discrepancies.md",
+        "outputs/provenance/variable_lineage.csv",
+    ),
+    "Predictor temporal stability": (
+        "docs/analysis/s4_methods_mapping.json",
+        "docs/analysis/methods_discrepancies.md",
+        "docs/methods/data_sources.md",
+    ),
+    "Phenotype interpretability": (
+        "docs/analysis/s4_methods_mapping.json",
+        "docs/analysis/methods_discrepancies.md",
+        "docs/analysis/data_dictionary.md",
+    ),
+    "Comparator definition/period": (
+        "config/source_registry.yml",
+        "docs/methods/data_sources.md",
+        "outputs/provenance/variable_lineage.csv",
+    ),
+    "Evidence and novelty gap": (
+        "docs/methods/literature_search_protocol.md",
+        "sources/literature/pubmed/snapshots/2026-07-14/records.csv",
+        "sources/literature/paperclip/snapshots/2026-07-14/verified_corpus.md",
+    ),
+    "Translation questionability": (
+        "docs/analysis/s4_methods_mapping.json",
+        "sources/public/_registry/acquisition_matrix.csv",
+        "outputs/provenance/variable_lineage.csv",
+    ),
+    "Distinct portfolio contribution": (
+        "docs/analysis/s4_methods_mapping.json",
+        "docs/methods/literature_search_protocol.md",
+        "sources/literature/pubmed/snapshots/2026-07-14/records.csv",
+    ),
+}
+
+
 def _safe_file(root: Path, relative_path: str) -> Path:
     path = root / relative_path
     if path.is_symlink():
@@ -312,7 +356,7 @@ def _worksheet_rows(packet: S5ScorecardPacket) -> tuple[WorksheetRow, ...]:
             hard_gate=domain.hard_gate,
             required_evidence=domain.required_evidence,
             score=None,
-            evidence_references=(),
+            evidence_references=_DOMAIN_EVIDENCE_REFERENCES[domain.domain],
             rationale=None,
             hard_gate_status="pending",
             outcome_information_used=False,

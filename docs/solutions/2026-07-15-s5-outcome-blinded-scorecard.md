@@ -12,6 +12,9 @@ dataset and marimo notebook too early.
   scoring domains and two zero-point portfolio/tie-break rules.
 - The S4 mapping packet defines the City of Chicago case-study frame while
   preserving six-county source provenance.
+- Existing S4, source-lineage, and literature artifacts provide admissible
+  evidence pointers for scoring without exposing life-expectancy, mortality, or
+  model results.
 - Manuscript control code already requires a later
   `outputs/governance/case_selection.json` approval record before treating cases
   as S5-selected.
@@ -31,8 +34,10 @@ scorecard template. It records:
 
 Add `docs/analysis/s5_blinded_scoring_artifacts.json` as the next
 non-authorizing execution template. It records two blinded scorer worksheets,
-a reconciliation shell, and the exact `outputs/governance/case_selection.json`
-approval-record format expected after S5 is genuinely approved.
+a reconciliation shell, prefilled outcome-blinded evidence references for every
+candidate-domain scoring row, and the exact
+`outputs/governance/case_selection.json` approval-record format expected after
+S5 is genuinely approved.
 
 ## Rejected alternatives
 
@@ -40,6 +45,9 @@ approval-record format expected after S5 is genuinely approved.
   reconciled scores, or signed portfolio decision exist.
 - Computing scores from outcome or result data was rejected because the S5 gate
   is explicitly outcome-blinded.
+- Leaving evidence references blank was rejected because it would force human
+  scorers to rediscover admissible S4/source/literature records and increase the
+  risk of accidental outcome leakage.
 - Building the final analytic dataset or notebook now was rejected because S5
   and S6 remain incomplete.
 
@@ -53,3 +61,7 @@ approval-record format expected after S5 is genuinely approved.
 Separate a gate's template/readiness artifact from the gate-passing approval
 record. A template can make the next human step executable without broadening
 authorization.
+
+Prefill only admissible evidence pointers in blinded scoring worksheets. Scores,
+rationales, hard-gate dispositions, reconciled decisions, and approvals must
+remain human-entered and pending until the gate is actually signed.

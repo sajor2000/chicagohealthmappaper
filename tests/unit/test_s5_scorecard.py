@@ -126,8 +126,11 @@ def test_s5_scoring_artifacts_create_two_blinded_worksheets() -> None:
         assert worksheet.outcome_information_used is False
         assert len(worksheet.rows) == 16
         assert all(row.score is None for row in worksheet.rows)
-        assert all(row.evidence_references == () for row in worksheet.rows)
+        assert all(row.evidence_references for row in worksheet.rows)
         assert all(row.outcome_information_used is False for row in worksheet.rows)
+    first_row = packet.scorer_worksheets[0].rows[0]
+    assert "docs/analysis/s4_methods_mapping.json" in first_row.evidence_references
+    assert "outputs/provenance/variable_lineage.csv" in first_row.evidence_references
 
 
 def test_s5_scoring_artifacts_define_reconciliation_and_approval_format() -> None:
@@ -153,6 +156,36 @@ def test_s5_scoring_artifacts_define_reconciliation_and_approval_format() -> Non
     )
     assert packet.approval_record_format.case_fields == ("order", "case_id", "display_name")
     assert packet.approval_record_format.approval_fields == ("human", "date", "decision")
+
+
+def test_s5_scoring_artifacts_preserve_pending_domains_without_approval() -> None:
+    packet = build_s5_scoring_artifacts_packet(ROOT)
+
+    rows = packet.scorer_worksheets[0].rows
+    by_domain = {(row.candidate_id, row.domain): row for row in rows}
+    phenotype = by_domain[("cardiometabolic_bundle", "Phenotype interpretability")]
+    novelty = by_domain[("respiratory_copd", "Evidence and novelty gap")]
+    assert "docs/analysis/methods_discrepancies.md" in phenotype.evidence_references
+    assert "docs/methods/literature_search_protocol.md" in novelty.evidence_references
+    assert phenotype.hard_gate_status == "pending"
+    assert novelty.hard_gate_status == "pending"
+
+
+def test_s5_scoring_artifacts_exclude_broad_planning_references() -> None:
+    packet = build_s5_scoring_artifacts_packet(ROOT)
+
+    forbidden = {
+        "docs/analysis/s5_case_selection_scorecard.json",
+        "docs/analysis/statistical_analysis_plan.md",
+    }
+    row_references = {
+        reference
+        for worksheet in packet.scorer_worksheets
+        for row in worksheet.rows
+        for reference in row.evidence_references
+    }
+
+    assert row_references.isdisjoint(forbidden)
 
 
 def test_s5_scoring_artifacts_cli_writes_json(tmp_path: Path, monkeypatch) -> None:
