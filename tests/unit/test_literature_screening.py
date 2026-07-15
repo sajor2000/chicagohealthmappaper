@@ -114,6 +114,54 @@ def test_validate_screening_batches_requires_complete_when_requested(tmp_path: P
         validate_screening_batches(root, SNAPSHOT_DATE, output_dir, require_complete=True)
 
 
+def test_validate_screening_batches_rejects_missing_batch_files(tmp_path: Path) -> None:
+    root = _copy_pubmed_fixture(tmp_path)
+    output_dir = root / "outputs/literature/screening/2026-07-14"
+    build_screening_batches(root, SNAPSHOT_DATE, output_dir, batch_size=500)
+    (output_dir / "batch_003.csv").unlink()
+
+    with pytest.raises(ScreeningWorkbenchError, match="missing"):
+        validate_screening_batches(root, SNAPSHOT_DATE, output_dir)
+
+
+def test_validate_screening_batches_rejects_incomplete_pmid_coverage(tmp_path: Path) -> None:
+    root = _copy_pubmed_fixture(tmp_path)
+    output_dir = root / "outputs/literature/screening/2026-07-14"
+    build_screening_batches(root, SNAPSHOT_DATE, output_dir, batch_size=500)
+    batch = output_dir / "batch_001.csv"
+    rows = _read_csv(batch)
+    _write_csv(batch, rows[:-1], BATCH_COLUMNS)
+
+    with pytest.raises(ScreeningWorkbenchError, match="missing expected PMIDs"):
+        validate_screening_batches(root, SNAPSHOT_DATE, output_dir)
+
+
+def test_validate_screening_batches_rejects_later_row_extra_columns(tmp_path: Path) -> None:
+    root = _copy_pubmed_fixture(tmp_path)
+    output_dir = root / "outputs/literature/screening/2026-07-14"
+    build_screening_batches(root, SNAPSHOT_DATE, output_dir, batch_size=500)
+    batch = output_dir / "batch_001.csv"
+    lines = batch.read_text(encoding="utf-8").splitlines()
+    lines[2] = lines[2] + ",unexpected"
+    batch.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with pytest.raises(ScreeningWorkbenchError, match="malformed CSV"):
+        validate_screening_batches(root, SNAPSHOT_DATE, output_dir)
+
+
+def test_validate_screening_batches_rejects_short_rows(tmp_path: Path) -> None:
+    root = _copy_pubmed_fixture(tmp_path)
+    output_dir = root / "outputs/literature/screening/2026-07-14"
+    build_screening_batches(root, SNAPSHOT_DATE, output_dir, batch_size=500)
+    batch = output_dir / "batch_001.csv"
+    lines = batch.read_text(encoding="utf-8").splitlines()
+    lines[2] = ",".join(lines[2].split(",")[:-1])
+    batch.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with pytest.raises(ScreeningWorkbenchError, match="malformed CSV"):
+        validate_screening_batches(root, SNAPSHOT_DATE, output_dir)
+
+
 def test_validate_screening_batches_rejects_duplicate_pmids(tmp_path: Path) -> None:
     root = _copy_pubmed_fixture(tmp_path)
     output_dir = root / "outputs/literature/screening/2026-07-14"

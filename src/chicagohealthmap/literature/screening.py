@@ -120,6 +120,9 @@ def _read_csv(path: Path, label: str) -> list[dict[str, str]]:
         raise ScreeningWorkbenchError(f"{label} is empty")
     if not rows[0]:
         raise ScreeningWorkbenchError(f"{label} has no header")
+    for row in rows:
+        if None in row or any(value is None for value in row.values()):
+            raise ScreeningWorkbenchError(f"{label} is malformed CSV")
     return rows
 
 
@@ -273,11 +276,22 @@ def build_screening_batches(
 
 def _batch_paths(input_dir: Path) -> list[Path]:
     _safe_directory(input_dir, "screening input directory")
-    paths = sorted(input_dir.glob("batch_*.csv"))
-    if not paths:
-        raise ScreeningWorkbenchError("screening input directory contains no batch CSV files")
-    for path in paths:
+    index_path = input_dir / "screening_index.csv"
+    index_rows = _read_csv(index_path, "screening index")
+    if list(index_rows[0]) != INDEX_COLUMNS:
+        raise ScreeningWorkbenchError("screening index has invalid columns")
+    paths: list[Path] = []
+    for row in index_rows:
+        batch_file = row["batch_file"]
+        if not batch_file.startswith("batch_") or Path(batch_file).name != batch_file:
+            raise ScreeningWorkbenchError(
+                f"screening index contains invalid batch file: {batch_file}"
+            )
+        path = input_dir / batch_file
         _safe_file(path, "screening batch")
+        paths.append(path)
+    if not paths:
+        raise ScreeningWorkbenchError("screening index contains no batch CSV files")
     return paths
 
 
@@ -308,6 +322,8 @@ def validate_screening_batches(
         raise ScreeningWorkbenchError("screening batches contain duplicate PMIDs")
     if unknown := sorted(set(pmids) - known_pmids):
         raise ScreeningWorkbenchError(f"screening batches contain unknown PMIDs: {unknown[0]}")
+    if missing := sorted(known_pmids - set(pmids)):
+        raise ScreeningWorkbenchError(f"screening batches are missing expected PMIDs: {missing[0]}")
 
     counts = {"": 0, "include": 0, "exclude": 0, "background": 0, "awaiting_full_text": 0}
     for row in rows:
