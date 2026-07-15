@@ -21,6 +21,7 @@ def _copy_readiness_fixture(tmp_path: Path) -> Path:
     for relative in [
         "docs/analysis/gate_2_evidence_packet_attestation.json",
         "docs/analysis/s4_methods_mapping.json",
+        "docs/analysis/s5_case_selection_scorecard.json",
         "outputs/quality/gate_3_decision.json",
         "sources/literature/pubmed/snapshots/2026-07-14/screening.csv",
     ]:
@@ -43,7 +44,8 @@ def test_readiness_records_gate_2_packet_attestation_but_blocks_analysis() -> No
     assert report.gates["S4"]["methods_dictionary_status"] == "website_dictionary_authoritative"
     assert report.gates["S4"]["case_study_spatial_frame"] == "City of Chicago"
     assert report.gates["S4"]["position_mapping_status"] == "partial_guarded"
-    assert report.gates["S5"]["status"] == "blocked"
+    assert report.gates["S5"]["status"] == "scorecard_template_ready_scoring_pending"
+    assert report.gates["S5"]["scorecard_status"] == "scorecard_template_ready"
     assert report.gates["S6"]["status"] == "blocked"
     assert "no confirmatory modeling" in report.blocked_actions
 

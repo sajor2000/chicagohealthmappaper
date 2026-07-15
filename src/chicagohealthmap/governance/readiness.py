@@ -160,6 +160,50 @@ def _s4(root: Path) -> dict[str, Any]:
     }
 
 
+def _s5(root: Path, s4_status: str) -> dict[str, Any]:
+    try:
+        scorecard = _read_json(root, "docs/analysis/s5_case_selection_scorecard.json")
+    except ReadinessError:
+        return {
+            "status": "blocked",
+            "blocked_by": ("S4", "outcome-blinded candidate scoring"),
+            "required_evidence": (
+                "investigator approval of outcome-blinded case-study candidate scores"
+            ),
+        }
+    if (
+        scorecard.get("record_type") != "outcome_blinded_case_selection_scorecard_template"
+        or scorecard.get("gate") != "S5"
+        or scorecard.get("status") != "scorecard_template_ready"
+        or scorecard.get("outcome_blinded") is not True
+        or scorecard.get("results_authorized") is not False
+        or scorecard.get("analysis_authorized") is not False
+    ):
+        raise ReadinessError("S5 scorecard template is invalid")
+    scoring = scorecard.get("scoring_domains")
+    candidates = scorecard.get("candidate_shells")
+    if not isinstance(scoring, list) or len(scoring) != 8:
+        raise ReadinessError("S5 scorecard scoring domains are invalid")
+    if not isinstance(candidates, list) or len(candidates) != 2:
+        raise ReadinessError("S5 scorecard candidate shells are invalid")
+    return {
+        "status": "scorecard_template_ready_scoring_pending",
+        "scorecard_status": scorecard["status"],
+        "s4_dependency_status": s4_status,
+        "candidate_shells": tuple(candidate.get("case_id", "") for candidate in candidates),
+        "blocked_by": (
+            "two independent blinded scores",
+            "reconciled scorecard",
+            "signed S5 portfolio decision",
+            "S6 authorization",
+        ),
+        "required_evidence": (
+            "two independent blinded scores, original/reconciled records, fixed anchors, "
+            "and signed portfolio decision before outcome linkage"
+        ),
+    }
+
+
 def assess_readiness(root: Path, *, through: str = "S6") -> ReadinessReport:
     """Assess Gate 2/S4-S6 readiness without authorizing analysis."""
 
@@ -171,17 +215,12 @@ def assess_readiness(root: Path, *, through: str = "S6") -> ReadinessReport:
     gate_2 = _gate_2(resolved_root)
     gate_3 = _gate_3(resolved_root)
     s4 = _s4(resolved_root)
+    s5 = _s5(resolved_root, str(s4.get("status", "unknown")))
     gates = {
         "Gate 2": gate_2,
         "Gate 3": gate_3,
         "S4": s4,
-        "S5": {
-            "status": "blocked",
-            "blocked_by": ("S4", "outcome-blinded candidate scoring"),
-            "required_evidence": (
-                "investigator approval of outcome-blinded case-study candidate scores"
-            ),
-        },
+        "S5": s5,
         "S6": {
             "status": "blocked",
             "blocked_by": ("S4", "S5"),

@@ -115,6 +115,24 @@ mapping for the Chicago case-study frame.** This still does not authorize
 confirmatory modeling, Results prose, final analytic dataset construction, or the
 combined marimo case-study notebook before S5/S6 authority.
 
+## 2026-07-15 — S5 outcome-blinded scorecard template prepared
+
+The repository now records a non-authorizing S5 scorecard template at
+`docs/analysis/s5_case_selection_scorecard.json`. The template extracts the fixed
+100-point case-selection anchors from the SAP workbook source of truth, preserves
+the City of Chicago case-study frame, and creates candidate shells for the
+cardiometabolic bundle and respiratory COPD candidate.
+
+The template is explicitly outcome-blinded. It records forbidden information:
+life-expectancy values, mortality values, outcome maps, outcome correlations,
+model results, and outcome-linked residuals. It contains no reconciled scores,
+case approval, outcome linkage, analytic dataset authorization, or Results
+permission.
+
+**Decision: S5 infrastructure is ready for two independent blinded scorers, but
+S5 has not passed.** The next evidence required is original scorer worksheets,
+reconciled scores, disagreement disposition, and a signed S5 portfolio decision.
+
 Machine-readable decision: ignored local artifact
 `outputs/quality/gate_3_decision.json`, produced deterministically by
 `notebooks/01_data_review.py` from `outputs/quality/ehr_quality.json`.
