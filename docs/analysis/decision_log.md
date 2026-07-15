@@ -133,6 +133,24 @@ permission.
 S5 has not passed.** The next evidence required is original scorer worksheets,
 reconciled scores, disagreement disposition, and a signed S5 portfolio decision.
 
+## 2026-07-15 — S5 blinded scorer worksheets and approval format prepared
+
+The repository now records `docs/analysis/s5_blinded_scoring_artifacts.json`.
+It contains two blinded scorer worksheet templates, each with candidate-domain
+rows for the cardiometabolic bundle and respiratory COPD candidate. All score,
+rationale, evidence-reference, hard-gate, and reconciliation fields are blank or
+pending. Each row explicitly records that outcome information was not used.
+
+The same artifact records the reconciliation shell and the exact
+`outputs/governance/case_selection.json` approval-record format expected by
+manuscript control after S5 is genuinely approved. This is a format/template,
+not an approval record.
+
+**Decision: S5 can now be completed by humans without outcome leakage, but S5 is
+still pending.** The artifact does not authorize outcome unblinding, model
+execution, Results prose, the final analytic dataset, or the combined marimo
+case-study notebook.
+
 Machine-readable decision: ignored local artifact
 `outputs/quality/gate_3_decision.json`, produced deterministically by
 `notebooks/01_data_review.py` from `outputs/quality/ehr_quality.json`.

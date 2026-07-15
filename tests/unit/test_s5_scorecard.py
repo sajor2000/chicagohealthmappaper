@@ -8,7 +8,10 @@ from typer.testing import CliRunner
 
 from chicagohealthmap.cli import app
 from chicagohealthmap.config import PROJECT_ROOT_ENV
-from chicagohealthmap.governance.s5_scorecard import build_s5_scorecard_packet
+from chicagohealthmap.governance.s5_scorecard import (
+    build_s5_scorecard_packet,
+    build_s5_scoring_artifacts_packet,
+)
 
 
 ROOT = Path(__file__).parents[2]
@@ -103,4 +106,78 @@ def test_s5_scorecard_cli_writes_json(tmp_path: Path, monkeypatch) -> None:
     assert len(payload["scoring_domains"]) == 8
     assert json.loads(result.stdout)["output_path"].endswith(
         "docs/analysis/s5_case_selection_scorecard.json"
+    )
+
+
+def test_s5_scoring_artifacts_create_two_blinded_worksheets() -> None:
+    packet = build_s5_scoring_artifacts_packet(ROOT)
+
+    assert packet.record_type == "outcome_blinded_s5_scoring_artifacts_template"
+    assert packet.status == "worksheets_ready_reconciliation_pending"
+    assert packet.outcome_blinded is True
+    assert packet.results_authorized is False
+    assert len(packet.scorer_worksheets) == 2
+    assert [worksheet.scorer_id for worksheet in packet.scorer_worksheets] == [
+        "blinded_scorer_1",
+        "blinded_scorer_2",
+    ]
+    for worksheet in packet.scorer_worksheets:
+        assert worksheet.status == "pending_completion"
+        assert worksheet.outcome_information_used is False
+        assert len(worksheet.rows) == 16
+        assert all(row.score is None for row in worksheet.rows)
+        assert all(row.evidence_references == () for row in worksheet.rows)
+        assert all(row.outcome_information_used is False for row in worksheet.rows)
+
+
+def test_s5_scoring_artifacts_define_reconciliation_and_approval_format() -> None:
+    packet = build_s5_scoring_artifacts_packet(ROOT)
+
+    assert packet.reconciliation_template.status == "pending_reconciliation"
+    assert packet.reconciliation_template.outcome_information_used is False
+    assert [entry.case_id for entry in packet.reconciliation_template.entries] == [
+        "cardiometabolic_bundle",
+        "respiratory_copd",
+    ]
+    assert all(
+        entry.reconciled_total_score is None for entry in packet.reconciliation_template.entries
+    )
+    assert packet.approval_record_format.destination == "outputs/governance/case_selection.json"
+    assert packet.approval_record_format.required_fields == (
+        "record_type",
+        "gate",
+        "status",
+        "outcome_blinded",
+        "cases",
+        "approval",
+    )
+    assert packet.approval_record_format.case_fields == ("order", "case_id", "display_name")
+    assert packet.approval_record_format.approval_fields == ("human", "date", "decision")
+
+
+def test_s5_scoring_artifacts_cli_writes_json(tmp_path: Path, monkeypatch) -> None:
+    root = _copy_s5_fixture(tmp_path)
+    monkeypatch.setenv(PROJECT_ROOT_ENV, str(root))
+    scorecard = root / "docs/analysis/s5_case_selection_scorecard.json"
+    scorecard_result = CliRunner().invoke(
+        app,
+        ["governance", "s5-scorecard", "build", "--output", str(scorecard)],
+    )
+    assert scorecard_result.exit_code == 0
+    output = root / "docs/analysis/s5_blinded_scoring_artifacts.json"
+
+    result = CliRunner().invoke(
+        app,
+        ["governance", "s5-scorecard", "worksheets", "--output", str(output)],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert payload["record_type"] == "outcome_blinded_s5_scoring_artifacts_template"
+    assert len(payload["scorer_worksheets"]) == 2
+    assert payload["approval_record_format"]["destination"] == (
+        "outputs/governance/case_selection.json"
+    )
+    assert json.loads(result.stdout)["output_path"].endswith(
+        "docs/analysis/s5_blinded_scoring_artifacts.json"
     )

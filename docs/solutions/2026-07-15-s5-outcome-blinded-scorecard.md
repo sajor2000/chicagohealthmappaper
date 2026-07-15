@@ -29,6 +29,11 @@ scorecard template. It records:
 - required next evidence from two independent blinded scorers and a signed
   portfolio decision.
 
+Add `docs/analysis/s5_blinded_scoring_artifacts.json` as the next
+non-authorizing execution template. It records two blinded scorer worksheets,
+a reconciliation shell, and the exact `outputs/governance/case_selection.json`
+approval-record format expected after S5 is genuinely approved.
+
 ## Rejected alternatives
 
 - Passing S5 automatically was rejected because no scorer worksheets,
@@ -41,6 +46,7 @@ scorecard template. It records:
 ## Verification
 
 - `uv run pytest tests/unit/test_s5_scorecard.py tests/unit/test_governance_readiness.py -q`
+- `uv run chicagohealthmap governance s5-scorecard worksheets --output docs/analysis/s5_blinded_scoring_artifacts.json`
 
 ## Reusable pattern
 

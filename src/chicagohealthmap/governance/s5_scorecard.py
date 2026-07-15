@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
+from hashlib import sha256
 from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
@@ -55,6 +56,90 @@ class S5ScorecardPacket:
     forbidden_information: tuple[str, ...]
     blocked_actions: tuple[str, ...]
     required_next_evidence: tuple[str, ...]
+
+    def to_jsonable(self) -> dict[str, Any]:
+        """Return deterministic JSON-compatible data."""
+
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class WorksheetRow:
+    """One scorer row for one candidate-domain combination."""
+
+    candidate_id: str
+    candidate_display_name: str
+    domain: str
+    maximum_points: int
+    fixed_scoring_rule: str
+    hard_gate: str
+    required_evidence: str
+    score: int | None
+    evidence_references: tuple[str, ...]
+    rationale: str | None
+    hard_gate_status: str
+    outcome_information_used: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ScorerWorksheet:
+    """One blinded scorer worksheet template."""
+
+    scorer_id: str
+    status: str
+    outcome_blinded_attestation: str
+    outcome_information_used: bool
+    rows: tuple[WorksheetRow, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ReconciliationEntry:
+    """One candidate reconciliation placeholder."""
+
+    case_id: str
+    reconciled_total_score: int | None
+    disagreement_disposition: str | None
+    hard_gate_disposition: str
+    promoted: bool | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReconciliationTemplate:
+    """Outcome-blinded reconciliation record template."""
+
+    status: str
+    outcome_information_used: bool
+    entries: tuple[ReconciliationEntry, ...]
+    portfolio_decision: str
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalRecordFormat:
+    """Case-selection approval record format expected by manuscript control."""
+
+    destination: str
+    required_fields: tuple[str, ...]
+    case_fields: tuple[str, ...]
+    approval_fields: tuple[str, ...]
+    required_values: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class S5ScoringArtifactsPacket:
+    """Two scorer worksheets plus reconciliation and approval-record templates."""
+
+    record_type: str
+    gate: str
+    status: str
+    source_scorecard_path: str
+    source_scorecard_sha256: str
+    outcome_blinded: bool
+    results_authorized: bool
+    scorer_worksheets: tuple[ScorerWorksheet, ...]
+    reconciliation_template: ReconciliationTemplate
+    approval_record_format: ApprovalRecordFormat
+    forbidden_information: tuple[str, ...]
+    blocked_actions: tuple[str, ...]
 
     def to_jsonable(self) -> dict[str, Any]:
         """Return deterministic JSON-compatible data."""
@@ -206,6 +291,114 @@ def build_s5_scorecard_packet(root: Path) -> S5ScorecardPacket:
             "signed S5 portfolio decision",
         ),
     )
+
+
+def _scorecard_path(root: Path) -> Path:
+    return _safe_file(root, "docs/analysis/s5_case_selection_scorecard.json")
+
+
+def _load_scorecard_packet(root: Path) -> S5ScorecardPacket:
+    return build_s5_scorecard_packet(root)
+
+
+def _worksheet_rows(packet: S5ScorecardPacket) -> tuple[WorksheetRow, ...]:
+    return tuple(
+        WorksheetRow(
+            candidate_id=candidate.case_id,
+            candidate_display_name=candidate.display_name,
+            domain=domain.domain,
+            maximum_points=domain.maximum_points,
+            fixed_scoring_rule=domain.fixed_scoring_rule,
+            hard_gate=domain.hard_gate,
+            required_evidence=domain.required_evidence,
+            score=None,
+            evidence_references=(),
+            rationale=None,
+            hard_gate_status="pending",
+            outcome_information_used=False,
+        )
+        for candidate in packet.candidate_shells
+        for domain in packet.scoring_domains
+    )
+
+
+def build_s5_scoring_artifacts_packet(root: Path) -> S5ScoringArtifactsPacket:
+    """Build two blinded scorer worksheets plus reconciliation/approval templates."""
+
+    resolved_root = root.resolve()
+    scorecard_path = _scorecard_path(resolved_root)
+    packet = _load_scorecard_packet(resolved_root)
+    rows = _worksheet_rows(packet)
+    worksheets = tuple(
+        ScorerWorksheet(
+            scorer_id=f"blinded_scorer_{index}",
+            status="pending_completion",
+            outcome_blinded_attestation=(
+                "Complete without life-expectancy values, mortality values, outcome maps, "
+                "outcome correlations, model results, or outcome-linked residuals."
+            ),
+            outcome_information_used=False,
+            rows=rows,
+        )
+        for index in (1, 2)
+    )
+    return S5ScoringArtifactsPacket(
+        record_type="outcome_blinded_s5_scoring_artifacts_template",
+        gate="S5",
+        status="worksheets_ready_reconciliation_pending",
+        source_scorecard_path="docs/analysis/s5_case_selection_scorecard.json",
+        source_scorecard_sha256=sha256(scorecard_path.read_bytes()).hexdigest(),
+        outcome_blinded=True,
+        results_authorized=False,
+        scorer_worksheets=worksheets,
+        reconciliation_template=ReconciliationTemplate(
+            status="pending_reconciliation",
+            outcome_information_used=False,
+            entries=tuple(
+                ReconciliationEntry(
+                    case_id=candidate.case_id,
+                    reconciled_total_score=None,
+                    disagreement_disposition=None,
+                    hard_gate_disposition="pending",
+                    promoted=None,
+                )
+                for candidate in packet.candidate_shells
+            ),
+            portfolio_decision="pending_signed_S5_decision",
+        ),
+        approval_record_format=ApprovalRecordFormat(
+            destination="outputs/governance/case_selection.json",
+            required_fields=(
+                "record_type",
+                "gate",
+                "status",
+                "outcome_blinded",
+                "cases",
+                "approval",
+            ),
+            case_fields=("order", "case_id", "display_name"),
+            approval_fields=("human", "date", "decision"),
+            required_values={
+                "record_type": "outcome_blinded_case_selection",
+                "gate": "S5",
+                "status": "approved",
+                "outcome_blinded": True,
+            },
+        ),
+        forbidden_information=packet.forbidden_information,
+        blocked_actions=packet.blocked_actions,
+    )
+
+
+def write_s5_scoring_artifacts_packet(root: Path, output: Path) -> Path:
+    """Write S5 blinded scorer worksheet artifacts as deterministic JSON."""
+
+    packet = build_s5_scoring_artifacts_packet(root)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
+        json.dumps(packet.to_jsonable(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return output
 
 
 def write_s5_scorecard_packet(root: Path, output: Path) -> Path:

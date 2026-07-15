@@ -186,9 +186,37 @@ def _s5(root: Path, s4_status: str) -> dict[str, Any]:
         raise ReadinessError("S5 scorecard scoring domains are invalid")
     if not isinstance(candidates, list) or len(candidates) != 2:
         raise ReadinessError("S5 scorecard candidate shells are invalid")
+    worksheet_status = "not_built"
+    try:
+        worksheets = _read_json(root, "docs/analysis/s5_blinded_scoring_artifacts.json")
+    except ReadinessError:
+        worksheets = {}
+    if worksheets:
+        if (
+            worksheets.get("record_type") != "outcome_blinded_s5_scoring_artifacts_template"
+            or worksheets.get("gate") != "S5"
+            or worksheets.get("status") != "worksheets_ready_reconciliation_pending"
+            or worksheets.get("outcome_blinded") is not True
+            or worksheets.get("results_authorized") is not False
+        ):
+            raise ReadinessError("S5 blinded scoring artifacts are invalid")
+        raw_worksheets = worksheets.get("scorer_worksheets")
+        reconciliation = worksheets.get("reconciliation_template")
+        approval = worksheets.get("approval_record_format")
+        if (
+            not isinstance(raw_worksheets, list)
+            or len(raw_worksheets) != 2
+            or not isinstance(reconciliation, dict)
+            or reconciliation.get("status") != "pending_reconciliation"
+            or not isinstance(approval, dict)
+            or approval.get("destination") != "outputs/governance/case_selection.json"
+        ):
+            raise ReadinessError("S5 worksheet structure is invalid")
+        worksheet_status = str(worksheets["status"])
     return {
         "status": "scorecard_template_ready_scoring_pending",
         "scorecard_status": scorecard["status"],
+        "worksheet_status": worksheet_status,
         "s4_dependency_status": s4_status,
         "candidate_shells": tuple(candidate.get("case_id", "") for candidate in candidates),
         "blocked_by": (

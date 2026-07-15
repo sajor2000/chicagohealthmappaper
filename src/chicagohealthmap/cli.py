@@ -30,6 +30,7 @@ from chicagohealthmap.governance.s4_dictionary import (
 )
 from chicagohealthmap.governance.s5_scorecard import (
     S5ScorecardError,
+    write_s5_scoring_artifacts_packet,
     write_s5_scorecard_packet,
 )
 from chicagohealthmap.sources.first_party import (
@@ -234,6 +235,25 @@ def governance_s5_scorecard_build_command(
         path = write_s5_scorecard_packet(paths.root, output)
     except (S5ScorecardError, OSError, ValueError) as error:
         typer.echo(f"S5 scorecard build failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    try:
+        rendered = path.resolve().relative_to(paths.root.resolve()).as_posix()
+    except ValueError:
+        rendered = path.resolve().as_posix()
+    typer.echo(json.dumps({"output_path": rendered}, indent=2, sort_keys=True))
+
+
+@s5_scorecard_app.command("worksheets")
+def governance_s5_scorecard_worksheets_command(
+    output: Path = typer.Option(..., "--output", dir_okay=False),
+) -> None:
+    """Write blinded scorer worksheets and reconciliation templates."""
+
+    paths = ProjectPaths.discover()
+    try:
+        path = write_s5_scoring_artifacts_packet(paths.root, output)
+    except (S5ScorecardError, OSError, ValueError) as error:
+        typer.echo(f"S5 worksheet build failed: {error}", err=True)
         raise typer.Exit(code=1) from None
     try:
         rendered = path.resolve().relative_to(paths.root.resolve()).as_posix()
