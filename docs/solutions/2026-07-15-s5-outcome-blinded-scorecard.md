@@ -39,6 +39,12 @@ candidate-domain scoring row, and the exact
 `outputs/governance/case_selection.json` approval-record format expected after
 S5 is genuinely approved.
 
+Add an S5 reconciliation-draft builder for future completed worksheets. The draft
+computes deterministic scorer totals and reconciled totals, validates strict
+outcome-blinded completion, and writes only a
+`reconciled_pending_human_approval` record. It points to the required future
+approval record but does not create or substitute for it.
+
 ## Rejected alternatives
 
 - Passing S5 automatically was rejected because no scorer worksheets,
@@ -50,11 +56,14 @@ S5 is genuinely approved.
   risk of accidental outcome leakage.
 - Building the final analytic dataset or notebook now was rejected because S5
   and S6 remain incomplete.
+- Writing `outputs/governance/case_selection.json` from agent-computed scores was
+  rejected because that file is the human S5 approval record.
 
 ## Verification
 
 - `uv run pytest tests/unit/test_s5_scorecard.py tests/unit/test_governance_readiness.py -q`
 - `uv run chicagohealthmap governance s5-scorecard worksheets --output docs/analysis/s5_blinded_scoring_artifacts.json`
+- `uv run chicagohealthmap governance s5-scorecard reconcile --input COMPLETED_WORKSHEETS --output outputs/governance/case_selection_reconciliation_draft.json`
 
 ## Reusable pattern
 
@@ -65,3 +74,7 @@ authorization.
 Prefill only admissible evidence pointers in blinded scoring worksheets. Scores,
 rationales, hard-gate dispositions, reconciled decisions, and approvals must
 remain human-entered and pending until the gate is actually signed.
+
+Use a separate reconciliation-draft record between completed worksheets and gate
+approval. The draft may validate arithmetic and preserve scorer evidence, but the
+approval record remains a distinct human-signed artifact.

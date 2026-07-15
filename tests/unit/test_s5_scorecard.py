@@ -3,14 +3,20 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
+from typing import Any
 
+import pytest
 from typer.testing import CliRunner
 
 from chicagohealthmap.cli import app
 from chicagohealthmap.config import PROJECT_ROOT_ENV
 from chicagohealthmap.governance.s5_scorecard import (
+    S5ScorecardError,
+    build_s5_reconciliation_draft_packet,
     build_s5_scorecard_packet,
     build_s5_scoring_artifacts_packet,
+    validate_s5_reconciliation_draft_payload,
+    write_s5_reconciliation_draft_packet,
 )
 
 
@@ -29,6 +35,34 @@ def _copy_s5_fixture(tmp_path: Path) -> Path:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / relative, target)
     return root
+
+
+def _completed_s5_artifacts_payload() -> dict[str, Any]:
+    payload = build_s5_scoring_artifacts_packet(ROOT).to_jsonable()
+    payload["status"] = "worksheets_completed_reconciliation_pending"
+    for worksheet_index, worksheet in enumerate(payload["scorer_worksheets"]):
+        worksheet["status"] = "completed"
+        worksheet["outcome_information_used"] = False
+        for row in worksheet["rows"]:
+            row["outcome_information_used"] = False
+            row["hard_gate_status"] = "met"
+            row["rationale"] = (
+                f"{worksheet['scorer_id']} blinded rationale for "
+                f"{row['candidate_id']} / {row['domain']}."
+            )
+            row["score"] = (
+                row["maximum_points"] if worksheet_index == 0 else (row["maximum_points"] - 1)
+            )
+    return payload
+
+
+def _write_completed_s5_artifacts(tmp_path: Path) -> Path:
+    path = tmp_path / "s5_blinded_scoring_artifacts_completed.json"
+    path.write_text(
+        json.dumps(_completed_s5_artifacts_payload(), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return path
 
 
 def test_s5_scorecard_packet_is_outcome_blinded_and_non_authorizing() -> None:
@@ -214,3 +248,259 @@ def test_s5_scoring_artifacts_cli_writes_json(tmp_path: Path, monkeypatch) -> No
     assert json.loads(result.stdout)["output_path"].endswith(
         "docs/analysis/s5_blinded_scoring_artifacts.json"
     )
+
+
+def test_s5_reconciliation_draft_averages_completed_blinded_scores(
+    tmp_path: Path,
+) -> None:
+    input_path = _write_completed_s5_artifacts(tmp_path)
+
+    draft = build_s5_reconciliation_draft_packet(input_path)
+    payload = draft.to_jsonable()
+
+    assert payload["record_type"] == "outcome_blinded_case_selection_reconciliation_draft"
+    assert payload["gate"] == "S5"
+    assert payload["status"] == "reconciled_pending_human_approval"
+    assert payload["outcome_blinded"] is True
+    assert payload["results_authorized"] is False
+    assert payload["approval_required"] is True
+    assert payload["approval_record_path"] == "outputs/governance/case_selection.json"
+    assert payload["blocked_actions"] == [
+        "no outcome unblinding",
+        "no confirmatory modeling",
+        "no Results prose",
+        "no case promotion",
+        "no final analytic dataset",
+        "no combined marimo case-study notebook",
+    ]
+    assert payload["entries"] == [
+        {
+            "case_id": "cardiometabolic_bundle",
+            "display_name": "Cardiometabolic bundle",
+            "scorer_totals": {
+                "blinded_scorer_1": 100,
+                "blinded_scorer_2": 92,
+            },
+            "reconciled_total_score": 96.0,
+            "reconciliation_status": "averaged_two_blinded_scores",
+            "hard_gate_disposition": "all_met",
+        },
+        {
+            "case_id": "respiratory_copd",
+            "display_name": "Respiratory COPD candidate",
+            "scorer_totals": {
+                "blinded_scorer_1": 100,
+                "blinded_scorer_2": 92,
+            },
+            "reconciled_total_score": 96.0,
+            "reconciliation_status": "averaged_two_blinded_scores",
+            "hard_gate_disposition": "all_met",
+        },
+    ]
+
+
+def test_s5_reconciliation_draft_uses_identical_score_rule(tmp_path: Path) -> None:
+    payload = _completed_s5_artifacts_payload()
+    for worksheet in payload["scorer_worksheets"]:
+        for row in worksheet["rows"]:
+            row["score"] = row["maximum_points"]
+    input_path = tmp_path / "completed.json"
+    input_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    draft = build_s5_reconciliation_draft_packet(input_path)
+
+    assert {
+        (entry.case_id, entry.reconciled_total_score, entry.reconciliation_status)
+        for entry in draft.entries
+    } == {
+        ("cardiometabolic_bundle", 100.0, "identical_blinded_scores"),
+        ("respiratory_copd", 100.0, "identical_blinded_scores"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        (
+            lambda payload: payload["scorer_worksheets"].pop(),
+            "exactly two scorer worksheets",
+        ),
+        (
+            lambda payload: payload["scorer_worksheets"][0].__setitem__(
+                "outcome_information_used", True
+            ),
+            "outcome information",
+        ),
+        (
+            lambda payload: payload["scorer_worksheets"][0].__setitem__(
+                "status", "pending_completion"
+            ),
+            "worksheet status",
+        ),
+        (
+            lambda payload: payload["scorer_worksheets"][0]["rows"][0].__setitem__("score", None),
+            "score",
+        ),
+        (
+            lambda payload: payload["scorer_worksheets"][0]["rows"][0].__setitem__(
+                "score", payload["scorer_worksheets"][0]["rows"][0]["maximum_points"] + 1
+            ),
+            "score",
+        ),
+        (
+            lambda payload: payload["scorer_worksheets"][0]["rows"][0].__setitem__(
+                "rationale", " "
+            ),
+            "rationale",
+        ),
+        (
+            lambda payload: payload["scorer_worksheets"][0]["rows"][0].__setitem__(
+                "evidence_references", []
+            ),
+            "evidence",
+        ),
+        (
+            lambda payload: payload["scorer_worksheets"][0]["rows"].pop(),
+            "expected S5 scoring grid",
+        ),
+        (
+            lambda payload: [worksheet["rows"].pop() for worksheet in payload["scorer_worksheets"]],
+            "expected S5 scoring grid",
+        ),
+        (
+            lambda payload: [
+                worksheet["rows"][0].__setitem__(
+                    "evidence_references", ["docs/analysis/statistical_analysis_plan.md"]
+                )
+                for worksheet in payload["scorer_worksheets"]
+            ],
+            "evidence",
+        ),
+        (
+            lambda payload: payload["scorer_worksheets"][0]["rows"][0].__setitem__(
+                "hard_gate_status", "pending"
+            ),
+            "hard-gate status",
+        ),
+        (
+            lambda payload: payload.__setitem__("results_authorized", True),
+            "must not authorize results",
+        ),
+        (
+            lambda payload: payload.__setitem__("status", "approved"),
+            "must not claim S5 approval",
+        ),
+        (
+            lambda payload: payload.__setitem__(
+                "status", "worksheets_ready_reconciliation_pending"
+            ),
+            "must be completed",
+        ),
+    ],
+)
+def test_s5_reconciliation_draft_fails_closed(tmp_path: Path, mutation, message: str) -> None:
+    payload = _completed_s5_artifacts_payload()
+    mutation(payload)
+    input_path = tmp_path / "bad.json"
+    input_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(S5ScorecardError, match=message):
+        build_s5_reconciliation_draft_packet(input_path)
+
+
+def test_s5_reconciliation_draft_cli_writes_draft_without_approval_record(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = _copy_s5_fixture(tmp_path)
+    monkeypatch.setenv(PROJECT_ROOT_ENV, str(root))
+    input_path = root / "docs/analysis/s5_blinded_scoring_artifacts_completed.json"
+    input_path.write_text(
+        json.dumps(_completed_s5_artifacts_payload(), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    output = root / "outputs/governance/case_selection_reconciliation_draft.json"
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "governance",
+            "s5-scorecard",
+            "reconcile",
+            "--input",
+            str(input_path),
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert payload["record_type"] == "outcome_blinded_case_selection_reconciliation_draft"
+    assert payload["status"] == "reconciled_pending_human_approval"
+    assert payload["results_authorized"] is False
+    assert payload["source_worksheet_path"] == (
+        "docs/analysis/s5_blinded_scoring_artifacts_completed.json"
+    )
+    assert not (root / "outputs/governance/case_selection.json").exists()
+    assert json.loads(result.stdout)["output_path"].endswith(
+        "outputs/governance/case_selection_reconciliation_draft.json"
+    )
+
+
+def test_s5_reconciliation_draft_validation_preserves_blocked_actions(tmp_path: Path) -> None:
+    payload = build_s5_reconciliation_draft_packet(
+        _write_completed_s5_artifacts(tmp_path)
+    ).to_jsonable()
+    payload["blocked_actions"] = ["no outcome unblinding"]
+
+    with pytest.raises(S5ScorecardError, match="blocked actions"):
+        validate_s5_reconciliation_draft_payload(payload)
+
+
+def test_s5_reconciliation_draft_validation_recomputes_arithmetic(
+    tmp_path: Path,
+) -> None:
+    payload = build_s5_reconciliation_draft_packet(
+        _write_completed_s5_artifacts(tmp_path)
+    ).to_jsonable()
+    payload["entries"][0]["reconciled_total_score"] = 999
+
+    with pytest.raises(S5ScorecardError, match="reconciled score"):
+        validate_s5_reconciliation_draft_payload(payload)
+
+
+def test_s5_reconciliation_draft_cli_rejects_external_input(tmp_path: Path, monkeypatch) -> None:
+    root = _copy_s5_fixture(tmp_path)
+    monkeypatch.setenv(PROJECT_ROOT_ENV, str(root))
+    external = tmp_path / "external_completed.json"
+    external.write_text(json.dumps(_completed_s5_artifacts_payload()), encoding="utf-8")
+    output = root / "outputs/governance/case_selection_reconciliation_draft.json"
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "governance",
+            "s5-scorecard",
+            "reconcile",
+            "--input",
+            str(external),
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "outside repository" in result.stderr
+    assert not output.exists()
+
+
+def test_s5_reconciliation_draft_writer_rejects_approval_record_path(
+    tmp_path: Path,
+) -> None:
+    input_path = _write_completed_s5_artifacts(tmp_path)
+    output = tmp_path / "outputs/governance/drafts/../case_selection.json"
+
+    with pytest.raises(S5ScorecardError, match="approval record path"):
+        write_s5_reconciliation_draft_packet(input_path, output)
+
+    assert not (tmp_path / "outputs/governance/case_selection.json").exists()

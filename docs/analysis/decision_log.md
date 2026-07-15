@@ -153,6 +153,28 @@ still pending.** The artifact does not authorize outcome unblinding, model
 execution, Results prose, the final analytic dataset, or the combined marimo
 case-study notebook.
 
+## 2026-07-15 — S5 reconciliation draft control added
+
+The repository now includes a non-authorizing S5 reconciliation-draft builder for
+future completed blinded scorer worksheets. The builder validates that exactly
+two scorers completed the worksheets without outcome information, that every
+candidate-domain row has an in-range score, nonblank rationale, admissible
+evidence references, and a strict hard-gate status, and that the input does not
+claim S5 approval or results authorization.
+
+The generated draft is written as
+`outputs/governance/case_selection_reconciliation_draft.json` when executed. It
+records reconciled totals, scorer totals, hard-gate dispositions, and the
+required future approval path `outputs/governance/case_selection.json`, while
+preserving `results_authorized=false`. Governance readiness may report
+`reconciled_pending_human_approval` only for a valid draft; S6 remains blocked
+until human S5 approval and a signed S6 SAP exist.
+
+**Decision: a reconciliation draft can make the human approval packet auditable,
+but it is not the S5 approval record.** The draft does not authorize outcome
+unblinding, confirmatory modeling, Results prose, the final analytic dataset, or
+the combined marimo case-study notebook.
+
 Machine-readable decision: ignored local artifact
 `outputs/quality/gate_3_decision.json`, produced deterministically by
 `notebooks/01_data_review.py` from `outputs/quality/ehr_quality.json`.

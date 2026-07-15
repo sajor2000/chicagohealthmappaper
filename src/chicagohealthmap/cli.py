@@ -30,6 +30,7 @@ from chicagohealthmap.governance.s4_dictionary import (
 )
 from chicagohealthmap.governance.s5_scorecard import (
     S5ScorecardError,
+    write_s5_reconciliation_draft_packet,
     write_s5_scoring_artifacts_packet,
     write_s5_scorecard_packet,
 )
@@ -254,6 +255,26 @@ def governance_s5_scorecard_worksheets_command(
         path = write_s5_scoring_artifacts_packet(paths.root, output)
     except (S5ScorecardError, OSError, ValueError) as error:
         typer.echo(f"S5 worksheet build failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    try:
+        rendered = path.resolve().relative_to(paths.root.resolve()).as_posix()
+    except ValueError:
+        rendered = path.resolve().as_posix()
+    typer.echo(json.dumps({"output_path": rendered}, indent=2, sort_keys=True))
+
+
+@s5_scorecard_app.command("reconcile")
+def governance_s5_scorecard_reconcile_command(
+    input_path: Path = typer.Option(..., "--input", dir_okay=False),
+    output: Path = typer.Option(..., "--output", dir_okay=False),
+) -> None:
+    """Write a non-authorizing S5 reconciliation draft from completed worksheets."""
+
+    paths = ProjectPaths.discover()
+    try:
+        path = write_s5_reconciliation_draft_packet(input_path, output, root=paths.root)
+    except (S5ScorecardError, OSError, ValueError) as error:
+        typer.echo(f"S5 reconciliation draft build failed: {error}", err=True)
         raise typer.Exit(code=1) from None
     try:
         rendered = path.resolve().relative_to(paths.root.resolve()).as_posix()

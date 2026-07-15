@@ -9,6 +9,11 @@ from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
 
+from chicagohealthmap.governance.s5_scorecard import (
+    S5ScorecardError,
+    validate_s5_reconciliation_draft_payload,
+)
+
 
 class ReadinessError(ValueError):
     """Governance readiness evidence is missing or invalid."""
@@ -213,6 +218,35 @@ def _s5(root: Path, s4_status: str) -> dict[str, Any]:
         ):
             raise ReadinessError("S5 worksheet structure is invalid")
         worksheet_status = str(worksheets["status"])
+    try:
+        draft_payload = _read_json(
+            root, "outputs/governance/case_selection_reconciliation_draft.json"
+        )
+    except ReadinessError:
+        draft_payload = {}
+    if draft_payload:
+        try:
+            draft = validate_s5_reconciliation_draft_payload(draft_payload)
+        except S5ScorecardError as error:
+            raise ReadinessError("S5 reconciliation draft is invalid") from error
+        return {
+            "status": "reconciled_pending_human_approval",
+            "scorecard_status": scorecard["status"],
+            "worksheet_status": worksheet_status,
+            "reconciliation_status": draft.status,
+            "results_authorized": draft.results_authorized,
+            "approval_record_path": draft.approval_record_path,
+            "s4_dependency_status": s4_status,
+            "candidate_shells": tuple(candidate.get("case_id", "") for candidate in candidates),
+            "blocked_by": (
+                "signed S5 portfolio decision",
+                "S6 authorization",
+            ),
+            "required_evidence": (
+                "human approval record at outputs/governance/case_selection.json before "
+                "outcome linkage or downstream analysis"
+            ),
+        }
     return {
         "status": "scorecard_template_ready_scoring_pending",
         "scorecard_status": scorecard["status"],
