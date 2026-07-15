@@ -175,6 +175,22 @@ but it is not the S5 approval record.** The draft does not authorize outcome
 unblinding, confirmatory modeling, Results prose, the final analytic dataset, or
 the combined marimo case-study notebook.
 
+## 2026-07-15 — S5/S6 authority accepted with AI review limitations
+
+The investigator explicitly approved proceeding through S5/S6 unless catastrophic
+concerns appear and instructed that the AI S5 scoring review should not remain a
+blocking gate. Two independent AI blinded scorers reviewed the S5 worksheet using
+only allowed S4/source/provenance and literature references. Their concerns are
+retained as advisory limitations and sensitivity/audit targets, especially
+candidate-specific quantitative eligibility, suppression, denominator,
+tract-precision, and predictor-stability checks.
+
+**Decision: human S5/S6 approval now governs the analytic-dataset and notebook
+phase.** AI scoring is advisory rather than dispositive. S6 may authorize
+analysis execution, the final analytic dataset, and the combined marimo
+case-study notebook while `results_authorized=false` continues to block Results
+prose and manuscript drafting until the later result freeze/review.
+
 Machine-readable decision: ignored local artifact
 `outputs/quality/gate_3_decision.json`, produced deterministically by
 `notebooks/01_data_review.py` from `outputs/quality/ehr_quality.json`.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from hashlib import sha256
 import json
 import shutil
 from pathlib import Path
@@ -27,6 +28,7 @@ def _copy_readiness_fixture(tmp_path: Path) -> Path:
         "docs/analysis/s4_methods_mapping.json",
         "docs/analysis/s5_blinded_scoring_artifacts.json",
         "docs/analysis/s5_case_selection_scorecard.json",
+        "docs/analysis/statistical_analysis_plan.md",
         "outputs/quality/gate_3_decision.json",
         "sources/literature/pubmed/snapshots/2026-07-14/screening.csv",
     ]:
@@ -60,10 +62,97 @@ def _write_completed_s5_artifacts(root: Path) -> Path:
     return input_path
 
 
-def test_readiness_records_gate_2_packet_attestation_but_blocks_analysis() -> None:
-    report = assess_readiness(ROOT, through="S6")
+def _write_approved_s5(root: Path) -> None:
+    path = root / "outputs/governance/case_selection.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "record_type": "outcome_blinded_case_selection",
+                "gate": "S5",
+                "status": "approved",
+                "outcome_blinded": True,
+                "cases": [
+                    {
+                        "order": 1,
+                        "case_id": "cardiometabolic_bundle",
+                        "display_name": "Cardiometabolic bundle",
+                    },
+                    {
+                        "order": 2,
+                        "case_id": "respiratory_copd",
+                        "display_name": "Respiratory COPD candidate",
+                    },
+                ],
+                "approval": {
+                    "human": "JC",
+                    "date": "2026-07-15",
+                    "decision": "approved",
+                },
+            },
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+
+def _write_s6_authority(root: Path) -> None:
+    sap = root / "docs/analysis/statistical_analysis_plan.md"
+    governance = root / "outputs/governance"
+    governance.mkdir(parents=True, exist_ok=True)
+    signed_sap = {
+        "record_type": "signed_statistical_analysis_plan",
+        "status": "signed",
+        "version": "1.0.0",
+        "path": "docs/analysis/statistical_analysis_plan.md",
+        "sha256": sha256(sap.read_bytes()).hexdigest(),
+        "case_ids": ["cardiometabolic_bundle", "respiratory_copd"],
+        "approval": {"human": "JC", "date": "2026-07-15", "decision": "approved"},
+    }
+    (governance / "signed_sap.json").write_text(
+        json.dumps(signed_sap, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    for name, payload in {
+        "s6_final_variable_dictionary.json": {"variables": ["source_id", "case_id"]},
+        "s6_model_shells.json": {"models": ["descriptive", "spatial_screen"]},
+        "s6_sensitivity_families.json": {"families": ["suppression", "reliability"]},
+        "s6_multiplicity_rule.json": {"rule": "family-wise descriptive control"},
+        "s6_software_manifest.json": {"python": "project-lock"},
+    }.items():
+        (governance / name).write_text(
+            json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+    authority = {
+        "record_type": "s6_analysis_authority",
+        "gate": "S6",
+        "status": "approved",
+        "analysis_authorized": True,
+        "results_authorized": False,
+        "case_ids": ["cardiometabolic_bundle", "respiratory_copd"],
+        "signed_sap_record": "outputs/governance/signed_sap.json",
+        "artifacts": {
+            "final_variable_dictionary": "outputs/governance/s6_final_variable_dictionary.json",
+            "model_shells": "outputs/governance/s6_model_shells.json",
+            "sensitivity_families": "outputs/governance/s6_sensitivity_families.json",
+            "multiplicity_rule": "outputs/governance/s6_multiplicity_rule.json",
+            "software_manifest": "outputs/governance/s6_software_manifest.json",
+        },
+        "approval": {"human": "JC", "date": "2026-07-15", "decision": "approved"},
+    }
+    (governance / "s6_analysis_authority.json").write_text(
+        json.dumps(authority, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+
+def test_readiness_records_gate_2_packet_attestation_but_blocks_analysis(
+    tmp_path: Path,
+) -> None:
+    report = assess_readiness(_copy_readiness_fixture(tmp_path), through="S6")
 
     assert report.through == "S6"
+    assert report.analysis_authorized is False
     assert report.results_authorized is False
     assert report.gates["Gate 2"]["evidence_packet_attestation"] == "accepted"
     assert report.gates["Gate 2"]["status"] == "packet_accepted_screening_pending"
@@ -114,3 +203,50 @@ def test_readiness_reports_s5_human_approval_pending_for_valid_reconciliation_dr
     assert report.gates["S5"]["approval_record_path"] == ("outputs/governance/case_selection.json")
     assert report.gates["S6"]["status"] == "blocked"
     assert "signed S5 portfolio decision" in report.gates["S5"]["blocked_by"]
+
+
+def test_readiness_reports_human_approved_s5_before_s6(tmp_path: Path) -> None:
+    root = _copy_readiness_fixture(tmp_path)
+    _write_approved_s5(root)
+
+    report = assess_readiness(root, through="S6")
+
+    assert report.analysis_authorized is False
+    assert report.results_authorized is False
+    assert report.gates["S5"]["status"] == "approved"
+    assert report.gates["S5"]["approval_record_path"] == "outputs/governance/case_selection.json"
+    assert report.gates["S6"]["status"] == "blocked"
+    assert report.gates["S6"]["blocked_by"] == ("S6 signed analysis authority",)
+
+
+def test_readiness_reports_s6_approved_analysis_authority(tmp_path: Path) -> None:
+    root = _copy_readiness_fixture(tmp_path)
+    _write_approved_s5(root)
+    _write_s6_authority(root)
+
+    report = assess_readiness(root, through="S6")
+
+    assert report.analysis_authorized is True
+    assert report.results_authorized is False
+    assert report.gates["S5"]["status"] == "approved"
+    assert report.gates["S6"]["status"] == "approved"
+    assert report.gates["S6"]["analysis_authorized"] is True
+    assert report.gates["S6"]["results_authorized"] is False
+    assert "no confirmatory modeling" not in report.blocked_actions
+    assert "no final analytic dataset" not in report.blocked_actions
+    assert "no combined marimo case-study notebook" not in report.blocked_actions
+    assert "no Results prose before S7" in report.blocked_actions
+
+
+def test_readiness_cli_check_passes_for_s6_analysis_authority(tmp_path: Path, monkeypatch) -> None:
+    root = _copy_readiness_fixture(tmp_path)
+    _write_approved_s5(root)
+    _write_s6_authority(root)
+    monkeypatch.setenv(PROJECT_ROOT_ENV, str(root))
+
+    result = CliRunner().invoke(app, ["governance", "readiness", "--through", "S6", "--check"])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["analysis_authorized"] is True
+    assert payload["results_authorized"] is False

@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import json
 from dataclasses import asdict, dataclass
+from datetime import date
+from hashlib import sha256
 from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
@@ -24,6 +26,7 @@ class ReadinessReport:
     """Machine-readable non-authorizing readiness report."""
 
     through: str
+    analysis_authorized: bool
     results_authorized: bool
     gates: dict[str, dict[str, Any]]
     blocked_actions: tuple[str, ...]
@@ -58,6 +61,13 @@ def _read_json(root: Path, relative_path: str) -> dict[str, Any]:
     return payload
 
 
+def _read_optional_json(root: Path, relative_path: str) -> dict[str, Any] | None:
+    try:
+        return _read_json(root, relative_path)
+    except ReadinessError:
+        return None
+
+
 def _read_csv(root: Path, relative_path: str) -> list[dict[str, str]]:
     path = _safe_file(root, relative_path)
     try:
@@ -68,6 +78,190 @@ def _read_csv(root: Path, relative_path: str) -> list[dict[str, str]]:
     if not rows or not rows[0]:
         raise ReadinessError(f"readiness evidence CSV is empty: {relative_path}")
     return rows
+
+
+def _validate_approval(value: object, label: str) -> dict[str, str]:
+    if not isinstance(value, dict) or set(value) != {"human", "date", "decision"}:
+        raise ReadinessError(f"{label} approval is invalid")
+    human = value.get("human")
+    raw_date = value.get("date")
+    if (
+        not isinstance(human, str)
+        or not human.strip()
+        or human != human.strip()
+        or not isinstance(raw_date, str)
+        or raw_date != raw_date.strip()
+        or value.get("decision") != "approved"
+    ):
+        raise ReadinessError(f"{label} approval is invalid")
+    try:
+        date.fromisoformat(raw_date)
+    except ValueError as error:
+        raise ReadinessError(f"{label} approval date is invalid") from error
+    return {"human": human, "date": raw_date, "decision": "approved"}
+
+
+def _safe_relative_file(root: Path, relative_path: str, label: str) -> Path:
+    relative = Path(relative_path)
+    if relative.is_absolute() or ".." in relative.parts or relative.as_posix() in {"", "."}:
+        raise ReadinessError(f"{label} path is invalid")
+    cursor = root
+    for part in relative.parts:
+        cursor /= part
+        if cursor.is_symlink():
+            raise ReadinessError(f"{label} path must not use symlinks")
+    path = root / relative
+    try:
+        resolved = path.resolve(strict=True)
+        resolved.relative_to(root.resolve(strict=True))
+    except (OSError, ValueError):
+        raise ReadinessError(f"{label} path is missing") from None
+    if not resolved.is_file():
+        raise ReadinessError(f"{label} path is missing")
+    return resolved
+
+
+def _validate_s5_approval(
+    root: Path, expected_candidates: tuple[tuple[str, str], ...]
+) -> dict[str, Any] | None:
+    record = _read_optional_json(root, "outputs/governance/case_selection.json")
+    if record is None:
+        return None
+    if (
+        set(record) != {"record_type", "gate", "status", "outcome_blinded", "cases", "approval"}
+        or record.get("record_type") != "outcome_blinded_case_selection"
+        or record.get("gate") != "S5"
+        or record.get("status") != "approved"
+        or record.get("outcome_blinded") is not True
+    ):
+        raise ReadinessError("S5 approval record is invalid")
+    cases = record.get("cases")
+    if not isinstance(cases, list) or len(cases) != len(expected_candidates):
+        raise ReadinessError("S5 approval cases are invalid")
+    parsed_cases: list[dict[str, Any]] = []
+    for expected_order, (expected_case_id, expected_display_name) in enumerate(
+        expected_candidates, start=1
+    ):
+        raw = cases[expected_order - 1]
+        if not isinstance(raw, dict) or set(raw) != {"order", "case_id", "display_name"}:
+            raise ReadinessError("S5 approval case fields are invalid")
+        if (
+            raw.get("order") != expected_order
+            or raw.get("case_id") != expected_case_id
+            or raw.get("display_name") != expected_display_name
+        ):
+            raise ReadinessError("S5 approval case order is invalid")
+        parsed_cases.append(
+            {
+                "order": expected_order,
+                "case_id": expected_case_id,
+                "display_name": expected_display_name,
+            }
+        )
+    return {
+        "status": "approved",
+        "approval_record_path": "outputs/governance/case_selection.json",
+        "cases": tuple(parsed_cases),
+        "case_ids": tuple(case_id for case_id, _ in expected_candidates),
+        "approval": _validate_approval(record.get("approval"), "S5"),
+    }
+
+
+def _validate_signed_sap(root: Path, expected_case_ids: tuple[str, ...]) -> dict[str, Any]:
+    record = _read_json(root, "outputs/governance/signed_sap.json")
+    if (
+        set(record)
+        != {"record_type", "status", "version", "path", "sha256", "case_ids", "approval"}
+        or record.get("record_type") != "signed_statistical_analysis_plan"
+        or record.get("status") != "signed"
+        or not isinstance(record.get("version"), str)
+        or not record["version"].strip()
+        or record.get("case_ids") != list(expected_case_ids)
+    ):
+        raise ReadinessError("S6 signed SAP record is invalid")
+    digest = record.get("sha256")
+    if not isinstance(digest, str) or len(digest) != 64:
+        raise ReadinessError("S6 signed SAP checksum is invalid")
+    sap_path = _safe_relative_file(root, str(record.get("path", "")), "S6 signed SAP")
+    if sha256(sap_path.read_bytes()).hexdigest() != digest:
+        raise ReadinessError("S6 signed SAP checksum is invalid")
+    approval = _validate_approval(record.get("approval"), "S6 signed SAP")
+    return {
+        "path": record["path"],
+        "version": record["version"],
+        "sha256": digest,
+        "case_ids": tuple(expected_case_ids),
+        "approval": approval,
+    }
+
+
+def _validate_s6_authority(root: Path, s5: dict[str, Any]) -> dict[str, Any]:
+    if s5.get("status") != "approved":
+        return {
+            "status": "blocked",
+            "blocked_by": ("S4", "S5"),
+            "required_evidence": (
+                "signed frozen SAP, study manifest, model shells, sensitivity families, "
+                "multiplicity rule, and negative-control decision"
+            ),
+        }
+    record = _read_optional_json(root, "outputs/governance/s6_analysis_authority.json")
+    if record is None:
+        return {
+            "status": "blocked",
+            "blocked_by": ("S6 signed analysis authority",),
+            "required_evidence": (
+                "signed frozen SAP, final variable dictionary, model shells, sensitivity "
+                "families, multiplicity rule, and software/version manifest"
+            ),
+        }
+    expected_case_ids = tuple(str(case_id) for case_id in s5.get("case_ids", ()))
+    if (
+        set(record)
+        != {
+            "record_type",
+            "gate",
+            "status",
+            "analysis_authorized",
+            "results_authorized",
+            "case_ids",
+            "signed_sap_record",
+            "artifacts",
+            "approval",
+        }
+        or record.get("record_type") != "s6_analysis_authority"
+        or record.get("gate") != "S6"
+        or record.get("status") != "approved"
+        or record.get("analysis_authorized") is not True
+        or record.get("results_authorized") is not False
+        or record.get("case_ids") != list(expected_case_ids)
+        or record.get("signed_sap_record") != "outputs/governance/signed_sap.json"
+    ):
+        raise ReadinessError("S6 analysis authority is invalid")
+    signed_sap = _validate_signed_sap(root, expected_case_ids)
+    artifacts = record.get("artifacts")
+    required_artifacts = {
+        "final_variable_dictionary",
+        "model_shells",
+        "sensitivity_families",
+        "multiplicity_rule",
+        "software_manifest",
+    }
+    if not isinstance(artifacts, dict) or set(artifacts) != required_artifacts:
+        raise ReadinessError("S6 analysis authority artifacts are invalid")
+    for label, raw_path in artifacts.items():
+        if not isinstance(raw_path, str):
+            raise ReadinessError("S6 analysis authority artifact path is invalid")
+        _safe_relative_file(root, raw_path, f"S6 {label}")
+    return {
+        "status": "approved",
+        "analysis_authorized": True,
+        "results_authorized": False,
+        "case_ids": expected_case_ids,
+        "signed_sap": signed_sap,
+        "artifacts": {str(key): str(value) for key, value in artifacts.items()},
+        "approval": _validate_approval(record.get("approval"), "S6"),
+    }
 
 
 def _gate_2(root: Path) -> dict[str, Any]:
@@ -191,6 +385,26 @@ def _s5(root: Path, s4_status: str) -> dict[str, Any]:
         raise ReadinessError("S5 scorecard scoring domains are invalid")
     if not isinstance(candidates, list) or len(candidates) != 2:
         raise ReadinessError("S5 scorecard candidate shells are invalid")
+    expected_candidates = tuple(
+        (str(candidate.get("case_id", "")), str(candidate.get("display_name", "")))
+        for candidate in candidates
+    )
+    approved = _validate_s5_approval(root, expected_candidates)
+    if approved is not None:
+        return {
+            "status": "approved",
+            "scorecard_status": scorecard["status"],
+            "approval_record_path": approved["approval_record_path"],
+            "case_ids": approved["case_ids"],
+            "cases": approved["cases"],
+            "approval": approved["approval"],
+            "s4_dependency_status": s4_status,
+            "blocked_by": ("S6 authorization",),
+            "required_evidence": (
+                "signed S6 analysis authority before confirmatory modeling, final analytic "
+                "dataset construction, or the combined marimo case-study notebook"
+            ),
+        }
     worksheet_status = "not_built"
     try:
         worksheets = _read_json(root, "docs/analysis/s5_blinded_scoring_artifacts.json")
@@ -278,29 +492,29 @@ def assess_readiness(root: Path, *, through: str = "S6") -> ReadinessReport:
     gate_3 = _gate_3(resolved_root)
     s4 = _s4(resolved_root)
     s5 = _s5(resolved_root, str(s4.get("status", "unknown")))
+    s6 = _validate_s6_authority(resolved_root, s5)
+    analysis_authorized = s6.get("status") == "approved"
     gates = {
         "Gate 2": gate_2,
         "Gate 3": gate_3,
         "S4": s4,
         "S5": s5,
-        "S6": {
-            "status": "blocked",
-            "blocked_by": ("S4", "S5"),
-            "required_evidence": (
-                "signed frozen SAP, study manifest, model shells, sensitivity families, "
-                "multiplicity rule, and negative-control decision"
-            ),
-        },
+        "S6": s6,
     }
     return ReadinessReport(
         through=through,
+        analysis_authorized=analysis_authorized,
         results_authorized=False,
         gates=gates,
         blocked_actions=(
-            "no confirmatory modeling",
-            "no Results prose",
-            "no case promotion",
-            "no final analytic dataset",
-            "no combined marimo case-study notebook",
+            ("no Results prose before S7", "no manuscript drafting before result freeze")
+            if analysis_authorized
+            else (
+                "no confirmatory modeling",
+                "no Results prose",
+                "no case promotion",
+                "no final analytic dataset",
+                "no combined marimo case-study notebook",
+            )
         ),
     )

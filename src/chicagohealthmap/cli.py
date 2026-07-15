@@ -10,6 +10,10 @@ import yaml  # type: ignore[import-untyped]
 from pydantic import ValidationError
 
 from chicagohealthmap import __version__
+from chicagohealthmap.analysis.dataset import (
+    AnalyticDatasetError,
+    build_chicago_case_study_dataset,
+)
 from chicagohealthmap.config import ProjectPaths
 from chicagohealthmap.external.normalize import (
     NormalizationError,
@@ -101,6 +105,7 @@ screening_app = typer.Typer(no_args_is_help=True)
 governance_app = typer.Typer(no_args_is_help=True)
 s4_dictionary_app = typer.Typer(no_args_is_help=True)
 s5_scorecard_app = typer.Typer(no_args_is_help=True)
+analysis_app = typer.Typer(no_args_is_help=True)
 app.add_typer(sources_app, name="sources")
 app.add_typer(ehr_app, name="ehr")
 app.add_typer(external_app, name="external")
@@ -111,6 +116,7 @@ evidence_app.add_typer(screening_app, name="screening")
 app.add_typer(governance_app, name="governance")
 governance_app.add_typer(s4_dictionary_app, name="s4-dictionary")
 governance_app.add_typer(s5_scorecard_app, name="s5-scorecard")
+app.add_typer(analysis_app, name="analysis")
 
 
 @app.callback()
@@ -121,6 +127,36 @@ def main() -> None:
 @app.command()
 def version() -> None:
     typer.echo(f"chicagohealthmap {__version__}")
+
+
+@analysis_app.command("build-dataset")
+def analysis_build_dataset_command(
+    output_dir: Path = typer.Option(..., "--output-dir", file_okay=False),
+    root: Path = typer.Option(Path.cwd(), "--root", file_okay=False),
+) -> None:
+    """Build the frozen Chicago case-study analytic dataset from local snapshots."""
+
+    try:
+        artifacts = build_chicago_case_study_dataset(root=root, output_dir=output_dir)
+        manifest = json.loads(artifacts.manifest_path.read_text(encoding="utf-8"))
+    except (AnalyticDatasetError, OSError, ValueError, JSONDecodeError) as error:
+        typer.echo(f"Analytic dataset build failed: {error}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(
+        json.dumps(
+            {
+                "dataset_id": manifest["dataset_id"],
+                "row_count": manifest["row_count"],
+                "parquet_path": artifacts.parquet_path.as_posix(),
+                "csv_path": artifacts.csv_path.as_posix(),
+                "schema_path": artifacts.schema_path.as_posix(),
+                "lineage_path": artifacts.lineage_path.as_posix(),
+                "manifest_path": artifacts.manifest_path.as_posix(),
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
 
 
 @evidence_app.command("audit")
@@ -201,7 +237,7 @@ def governance_readiness_command(
         typer.echo(f"Governance readiness failed: {error}", err=True)
         raise typer.Exit(code=1) from None
     typer.echo(json.dumps(report.to_jsonable(), indent=2, sort_keys=True))
-    if check and not report.results_authorized:
+    if check and not report.analysis_authorized:
         typer.echo("Governance readiness check failed: S4-S6 readiness remains blocked", err=True)
         raise typer.Exit(code=1)
 
