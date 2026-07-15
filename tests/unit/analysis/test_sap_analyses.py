@@ -8,6 +8,7 @@ from scipy import stats
 from chicagohealthmap.analysis.case_studies import CaseStudyAnalysisError
 from chicagohealthmap.analysis.sap_analyses import (
     assess_primary_model_readiness,
+    build_unadjusted_sensitivity_residuals,
     fit_minimally_adjusted_sensitivities,
     summarize_influence,
     summarize_temporal_robustness,
@@ -78,6 +79,34 @@ def test_model_specific_eligibility_gives_frozen_like_c1_77_and_c2_76() -> None:
     assert sensitivity.loc["C2", "n"] == 76
     assert set(sensitivity["adjustment_set"]) == {"unadjusted"}
     assert set(sensitivity["model_id"]) == {"C1_unadjusted", "C2_unadjusted"}
+
+
+def test_unadjusted_residuals_reuse_model_specific_eligibility_and_fit() -> None:
+    frame = _model_frame()
+    frame.loc[frame["geography_id"].eq("76"), "copd_exposure_complete"] = False
+
+    residuals = build_unadjusted_sensitivity_residuals(frame, "C2")
+    eligible = frame.loc[~frame["geography_id"].eq("76")]
+    design = np.column_stack([np.ones(len(eligible)), eligible["copd_ehr_percent_2022_2024"]])
+    outcome = eligible["life_expectancy_mean_2022_2024"].to_numpy()
+    expected = outcome - design @ np.linalg.solve(design.T @ design, design.T @ outcome)
+
+    assert residuals.name == "residual"
+    assert list(residuals.index) == list(eligible["geography_id"])
+    assert residuals.to_numpy() == pytest.approx(expected)
+    assert "76" not in residuals.index
+    assert residuals.attrs == {
+        "model_id": "C2_unadjusted",
+        "analysis_status": "supported_sensitivity_not_primary",
+        "primary_estimand_executed": False,
+        "adjustment_set": "unadjusted",
+        "n": 76,
+    }
+
+
+def test_unadjusted_residuals_reject_unsupported_model_id() -> None:
+    with pytest.raises(CaseStudyAnalysisError, match="unsupported.*model_id"):
+        build_unadjusted_sensitivity_residuals(_model_frame(), "C3")
 
 
 def test_readiness_gates_sample_size_distinct_values_and_rank() -> None:

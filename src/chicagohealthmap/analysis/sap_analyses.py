@@ -194,6 +194,31 @@ def fit_minimally_adjusted_sensitivities(frame: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def build_unadjusted_sensitivity_residuals(frame: pd.DataFrame, model_id: str) -> pd.Series:
+    """Return residuals from the governed model-specific unadjusted sensitivity fit."""
+
+    if model_id not in MODEL_EXPOSURES:
+        raise CaseStudyAnalysisError(f"unsupported sensitivity residual model_id: {model_id}")
+    working = _validate_model_frame(frame)
+    eligible = _eligible_model_data(working, model_id, include_covariates=False)
+    fit = _fit_model(eligible, list(MODEL_EXPOSURES[model_id]))
+    residuals = fit["outcome"] - fit["design"] @ fit["beta"]
+    output = pd.Series(
+        residuals,
+        index=eligible["geography_id"].astype(str),
+        name="residual",
+        dtype=float,
+    )
+    output.attrs = {
+        "model_id": f"{model_id}_unadjusted",
+        "analysis_status": "supported_sensitivity_not_primary",
+        "primary_estimand_executed": False,
+        "adjustment_set": "unadjusted",
+        "n": len(output),
+    }
+    return output
+
+
 def summarize_influence(frame: pd.DataFrame, model_id: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return exact SAP influence flags and model-level deletion summaries."""
 
